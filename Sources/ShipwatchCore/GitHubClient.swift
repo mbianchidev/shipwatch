@@ -435,6 +435,7 @@ public actor GitHubClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
         let (data, response) = try await transport.send(request)
         try check(response, data: data)
+        if data.allSatisfy({ [0x20, 0x09, 0x0A, 0x0D].contains($0) }) { throw GitHubError.emptyResponse }
         return data
     }
 

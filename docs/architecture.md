@@ -50,8 +50,8 @@ Per refresh, `GitHubClient.statuses(for:)`:
    and lists the first 20 with their number, URL and head commit (`headRefOid`).
    Names go through GraphQL variables, never into the query text.
    GitHub answers `5xx` (usually `502`) when a query runs too long, or `200` with
-   no data and "Something went wrong while executing your query" when it fails on
-   its side, so a failed query is split in half and retried until it goes
+   no data and "Something went wrong while executing your query", or `200` with
+   an empty body, when it fails on its side, so a failed query is split in half and retried until it goes
    through, and later refreshes
    use batches of 5. A repo that still fails alone shows the error on its row.
    With security alerts on, the query also counts open `vulnerabilityAlerts`
