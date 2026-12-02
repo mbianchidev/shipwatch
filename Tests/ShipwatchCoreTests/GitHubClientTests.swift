@@ -310,7 +310,10 @@ struct GitHubClientTests {
         #"{"data":null,"errors":[{"message":"Something went wrong while executing your query on 2026-11-17T00:44:13Z. Please include `C315:9EF31:4C65164` when reporting this issue."}]}"#
     )
 
-    @Test(arguments: [gatewayTimeout, queryFailure])
+    /// GitHub's answer, with HTTP 200, when a query runs too long and the body gets cut.
+    static let emptyBody = MockTransport.Reply(status: 200, body: Data())
+
+    @Test(arguments: [gatewayTimeout, queryFailure, emptyBody])
     func splitsQueriesThatFail(_ failure: MockTransport.Reply) async throws {
         let transport = MockTransport { request in
             guard request.url!.path == "/graphql" else { return .json(Self.runs) }

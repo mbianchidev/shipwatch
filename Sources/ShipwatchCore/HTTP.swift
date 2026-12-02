@@ -40,6 +40,8 @@ public enum GitHubError: Error, Equatable, LocalizedError {
     case http(status: Int, message: String)
     case invalidResponse(String)
     case graphQL(String)
+    /// HTTP 2xx with no body, which GitHub's GraphQL API sometimes sends when a query runs too long.
+    case emptyResponse
     case network(String)
 
     /// Errors that will hit every other request too, so a refresh should stop instead of degrading per repo.
@@ -58,6 +60,7 @@ public enum GitHubError: Error, Equatable, LocalizedError {
         switch self {
         case .http(let status, _): status >= 500
         case .graphQL(let message): message.hasPrefix(Self.graphQLFailurePrefix)
+        case .emptyResponse: true
         default: false
         }
     }
@@ -82,6 +85,8 @@ public enum GitHubError: Error, Equatable, LocalizedError {
             "Unexpected response from GitHub: \(message)"
         case .graphQL(let message):
             "GitHub GraphQL error: \(message)"
+        case .emptyResponse:
+            "GitHub sent an empty response. Try again later."
         case .network(let message):
             "Network error: \(message)"
         }
