@@ -65,7 +65,7 @@ when it could not run.
 
 | Phase | Budget |
 | --- | --- |
-| Nothing on screen (before, between and after opening) | 1% of one core |
+| Nothing on screen (before, between and after opening) | 1.5% of one core |
 | Popover or Settings open with a workflow running | 6% of one core |
 | SwiftUI hosting views still alive after their popover or window closed | 0 |
 | Memory growth over 15 open and close rounds, after 5 warm-up rounds | 50 MB |

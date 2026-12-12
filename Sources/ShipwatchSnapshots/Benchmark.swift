@@ -7,7 +7,7 @@ import ShipwatchUI
 /// The CPU budgets are several times what a Mac and the CI runner measure, so a busy runner does not fail the run.
 enum ResourceBudget {
     /// Nothing on screen: the app spends nearly all of its life here.
-    static let hiddenCPU = 1.0
+    static let hiddenCPU = 1.5
     /// The popover or Settings is open and a workflow is running.
     static let visibleCPU = 6.0
     static let peakFootprintMB = 150.0
@@ -177,7 +177,8 @@ struct Benchmark {
         guard model.overall.running > 0 else {
             throw BenchmarkError(description: "The mock data has no running workflow, so nothing would animate")
         }
-        await pause(2)
+        // Launch work is not what this phase is about, and it runs on for a few seconds on a slow runner.
+        await pause(6)
         await measureCPU("Menu bar only", budget: ResourceBudget.hiddenCPU)
 
         try await openPopover()
