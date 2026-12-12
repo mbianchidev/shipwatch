@@ -13,6 +13,8 @@ enum ResourceBudget {
     /// Growth over `cycles` open and close rounds: closed windows must give their views back.
     static let cycleGrowthMB = 10.0
     static let cycles = 15
+    /// Rounds before the growth baseline, so caches that fill once are not counted as growth.
+    static let warmUpCycles = 5
 }
 
 struct BenchmarkError: Error, CustomStringConvertible {
@@ -59,10 +61,13 @@ struct Benchmark {
     let model: AppModel
     let statusItem: StatusItemController
     let settings: SettingsWindowController
+    /// Where a call-stack sample of each phase that is over its CPU budget goes, to show what kept it busy.
+    let sampleDirectory: URL?
     private var results: [Measurement] = []
 
-    init(model: AppModel) {
+    init(model: AppModel, sampleDirectory: URL?) {
         self.model = model
+        self.sampleDirectory = sampleDirectory
         // A transient popover closes as soon as another app takes focus, which would cut the measurement short.
         statusItem = StatusItemController(model: model, popoverBehavior: .applicationDefined)
         settings = SettingsWindowController(model: model)
@@ -84,7 +89,28 @@ struct Benchmark {
             let wall = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
             samples.append((ProcessUsage.cpuSeconds() - start) / wall * 100)
         }
-        results.append(Measurement(name: name, value: samples.sorted()[1], budget: budget, unit: "% CPU"))
+        let measurement = Measurement(name: name, value: samples.sorted()[1], budget: budget, unit: "% CPU")
+        results.append(measurement)
+        if !measurement.passes { await sampleCallStacks(name) }
+    }
+
+    private func sampleCallStacks(_ phase: String) async {
+        guard let sampleDirectory else { return }
+        let file = sampleDirectory.appending(path: phase.lowercased().replacingOccurrences(of: " ", with: "-") + ".sample.txt")
+        let sample = Process()
+        sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sample.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "3", "-file", file.path]
+        sample.standardOutput = FileHandle.nullDevice
+        sample.standardError = FileHandle.nullDevice
+        do {
+            try FileManager.default.createDirectory(at: sampleDirectory, withIntermediateDirectories: true)
+            try sample.run()
+        } catch {
+            FileHandle.standardError.write(Data("Could not sample \(phase): \(error)\n".utf8))
+            return
+        }
+        while sample.isRunning { await pause(0.5) }
+        FileHandle.standardError.write(Data("Call stacks of \(phase): \(file.path)\n".utf8))
     }
 
     private func openPopover() async throws {
@@ -130,13 +156,17 @@ struct Benchmark {
         try await closeSettings()
         await measureCPU("Settings closed", budget: ResourceBudget.hiddenCPU)
 
-        let before = try ProcessUsage.footprintMB().current
-        for _ in 0..<ResourceBudget.cycles {
-            try await openPopover()
-            try await closePopover()
-            try await openSettings()
-            try await closeSettings()
+        func openAndClose(rounds: Int) async throws {
+            for _ in 0..<rounds {
+                try await openPopover()
+                try await closePopover()
+                try await openSettings()
+                try await closeSettings()
+            }
         }
+        try await openAndClose(rounds: ResourceBudget.warmUpCycles)
+        let before = try ProcessUsage.footprintMB().current
+        try await openAndClose(rounds: ResourceBudget.cycles)
         await measureCPU("After \(ResourceBudget.cycles) open and close rounds", budget: ResourceBudget.hiddenCPU)
         let after = try ProcessUsage.footprintMB()
         results.append(Measurement(
@@ -150,11 +180,11 @@ struct Benchmark {
 
 /// Runs the benchmark inside a real run loop, prints a Markdown table and exits with 1 when a budget is broken.
 @MainActor
-func runBenchmark(model: AppModel, cleanUp: @escaping @MainActor () -> Void) -> Never {
+func runBenchmark(model: AppModel, sampleDirectory: URL?, cleanUp: @escaping @MainActor () -> Void) -> Never {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     Task { @MainActor in
-        var benchmark = Benchmark(model: model)
+        var benchmark = Benchmark(model: model, sampleDirectory: sampleDirectory)
         let code: Int32
         do {
             let results = try await benchmark.run()
