@@ -4,16 +4,18 @@ import SwiftUI
 
 /// The menu bar icon and its popover.
 @MainActor
-final class StatusItemController: NSObject, NSPopoverDelegate {
+public final class StatusItemController: NSObject, NSPopoverDelegate {
     private let model: AppModel
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let dot = NSView()
     private var frameObserver: (any NSObjectProtocol)?
 
-    init(model: AppModel) {
+    public init(model: AppModel, popoverBehavior: NSPopover.Behavior = .transient, animatesPopover: Bool = true) {
         self.model = model
         super.init()
+        popover.behavior = popoverBehavior
+        popover.animates = animatesPopover
         configureButton()
         configurePopover()
         observeModel()
@@ -42,12 +44,29 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.behavior = .transient
-        popover.animates = true
         popover.delegate = self
-        let host = NSHostingController(rootView: PopoverView(model: model))
-        host.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = host
+    }
+
+    /// The popover only holds its view while it is open: a hidden hosting view keeps running its timelines.
+    private func makeContent() -> NSViewController {
+        // The hosting controller's own size fitting rebuilds the view list on every pass, once a second while
+        // the "Updated 5 s ago" line ticks, so the content reports its size and the controller passes it on.
+        let root = PopoverView(model: model)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] size in
+                self?.resizeContent(to: size)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        let host = NSHostingController(rootView: root)
+        host.sizingOptions = []
+        host.preferredContentSize = host.view.fittingSize
+        return host
+    }
+
+    private func resizeContent(to size: CGSize) {
+        guard let content = popover.contentViewController, size.width > 0, size.height > 0,
+              content.preferredContentSize != size else { return }
+        content.preferredContentSize = size
     }
 
     /// Re-applies the icon state whenever anything it reads changes.
@@ -120,14 +139,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func showPopover() {
+    public var isPopoverShown: Bool { popover.isShown }
+
+    public func showPopover() {
         guard let button = statusItem.button, !popover.isShown else { return }
         NSApp.activate()
+        if popover.contentViewController == nil { popover.contentViewController = makeContent() }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    func closePopover() {
+    public func closePopover() {
         if popover.isShown { popover.performClose(nil) }
     }
 
@@ -152,16 +174,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     // MARK: NSPopoverDelegate
 
-    nonisolated func popoverWillShow(_ notification: Notification) {
+    public nonisolated func popoverWillShow(_ notification: Notification) {
         MainActor.assumeIsolated {
             statusItem.button?.highlight(true)
             model.popoverDidOpen()
         }
     }
 
-    nonisolated func popoverDidClose(_ notification: Notification) {
+    public nonisolated func popoverDidClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             statusItem.button?.highlight(false)
+            popover.contentViewController = nil
             model.popoverDidClose()
         }
     }

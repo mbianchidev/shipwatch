@@ -47,6 +47,44 @@ git stub, so it never touches the network, your Keychain or your clones.
 Windows are drawn offscreen and the app is never activated, so native controls
 (switches, checkboxes, default buttons) render in their inactive tint.
 
+## Resource budget
+
+Shipwatch lives in the menu bar all day, so it has to stay cheap. CI fails when
+it does not:
+
+```bash
+swift run ShipwatchSnapshots --benchmark
+swift run ShipwatchSnapshots --benchmark /tmp/samples  # also keeps call stacks of phases over their CPU budget
+```
+
+This drives the real `StatusItemController` and `SettingsWindowController` with
+the same mocked data as the screenshots, so for about two minutes a second
+sailboat sits in your menu bar and the popover and Settings open and close on
+their own. It prints a table and exits with 1 when a phase is over budget, or 2
+when it could not run.
+
+| Phase | Budget |
+| --- | --- |
+| Nothing on screen (before, between and after opening) | 1.5% of one core |
+| Popover or Settings open with a workflow running | 6% of one core |
+| SwiftUI hosting views still alive after their popover or window closed | 0 |
+| Memory growth over 15 open and close rounds, after 5 warm-up rounds | 50 MB |
+| Peak memory footprint | 150 MB |
+
+CPU is the median of three 3 s windows. The budgets are in `ResourceBudget` in
+`Sources/ShipwatchSnapshots/Benchmark.swift`. They are several times what a Mac
+and the CI runner measure, so a busy runner does not fail the run: both measure
+about 0.1% hidden, 1% with the popover open and 65 to 90 MB.
+Raise one only with a reason in the pull request. Memory growth is a loose
+backstop, because framework caches drift by about 1 MB a round in some runs;
+the count of views kept alive is the exact leak check.
+
+When CI fails on a CPU budget, download the `benchmark-samples` artifact: it
+holds a `sample` call-stack file per failing phase. A hidden phase over budget
+usually means a SwiftUI animation or `TimelineView` that outlives its window. An
+open phase over budget usually means something that ticks is invalidating the
+layout of the whole window, see [architecture](architecture.md#menu-bar).
+
 ## Package
 
 ```bash

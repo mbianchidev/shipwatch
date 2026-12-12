@@ -37,6 +37,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # if the Comman
 swift build
 swift test
 swift run ShipwatchSnapshots            # regenerates docs/screenshots/*.png
+swift run ShipwatchSnapshots --benchmark  # CPU and memory budget, opens windows for about two minutes
 bash scripts/package-macos.sh
 bash scripts/check-macos-package.sh
 ```
