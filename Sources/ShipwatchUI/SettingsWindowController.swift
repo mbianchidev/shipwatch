@@ -6,6 +6,7 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let model: AppModel
     private var window: NSWindow?
+    private var observesTab = false
 
     init(model: AppModel) {
         self.model = model
@@ -16,7 +17,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.settingsTab = tab
         if window == nil {
             window = makeWindow()
-            observeTab()
+            if !observesTab {
+                observesTab = true
+                observeTab()
+            }
         }
         guard let window else { return }
         NSApp.setActivationPolicy(.regular)
@@ -51,6 +55,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             model.isAddingRepositories = false
             NSApp.setActivationPolicy(.accessory)
+            // A closed window would keep its SwiftUI views alive and updating, so it is rebuilt on the next show.
+            let closed = window
+            window = nil
+            Task { @MainActor in closed?.contentViewController = nil }
         }
     }
 }

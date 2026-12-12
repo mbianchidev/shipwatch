@@ -84,7 +84,7 @@ struct CIIcon: View {
         Group {
             switch glyph {
             case .running:
-                RunningIndicator(color: Theme.running)
+                RunningIndicator(color: Theme.runningNS)
             case .queued:
                 Image(systemName: "circle.dotted").foregroundStyle(Theme.running)
             case .passing:
@@ -110,29 +110,104 @@ struct CIIcon: View {
 }
 
 /// A ring with a gap that spins around a dot: "in progress".
-struct RunningIndicator: View {
-    let color: Color
-    @State private var spinning = false
+///
+/// Core Animation spins the ring in the render server. A SwiftUI `repeatForever` animation re-evaluates
+/// the whole hosting view on the main thread every frame, even while its window is closed.
+struct RunningIndicator: NSViewRepresentable {
+    let color: NSColor
 
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            let line = max(1.5, side * 0.13)
-            ZStack {
-                Circle().stroke(color.opacity(0.25), lineWidth: line)
-                Circle()
-                    .trim(from: 0, to: 0.7)
-                    .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    .rotationEffect(.degrees(spinning ? 360 : 0))
-                Circle().fill(color).frame(width: side * 0.32, height: side * 0.32)
-            }
-            .padding(line / 2 + side * 0.06)
+    func makeNSView(context: Context) -> RunningIndicatorView {
+        RunningIndicatorView(color: color)
+    }
+
+    func updateNSView(_ view: RunningIndicatorView, context: Context) {
+        view.color = color
+    }
+}
+
+final class RunningIndicatorView: NSView {
+    private static let spinKey = "spin"
+
+    var color: NSColor {
+        didSet { if color != oldValue { needsDisplay = true } }
+    }
+
+    private let track = CAShapeLayer()
+    private let arc = CAShapeLayer()
+    private let dot = CAShapeLayer()
+
+    init(color: NSColor) {
+        self.color = color
+        super.init(frame: .zero)
+        wantsLayer = true
+        track.fillColor = nil
+        arc.fillColor = nil
+        arc.strokeEnd = 0.7
+        arc.lineCap = .round
+        for shape in [track, arc, dot] {
+            layer?.addSublayer(shape)
         }
-        .onAppear {
-            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) {
-                spinning = true
-            }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        track.strokeColor = color.withAlphaComponent(0.25).cgColor
+        arc.strokeColor = color.cgColor
+        dot.fillColor = color.cgColor
+    }
+
+    override func layout() {
+        super.layout()
+        let side = min(bounds.width, bounds.height)
+        let line = max(1.5, side * 0.13)
+        let square = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        let ring = CGRect(origin: .zero, size: square.size).insetBy(dx: line / 2 + side * 0.06, dy: line / 2 + side * 0.06)
+        let dotSide = side * 0.32
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for shape in [track, arc, dot] {
+            shape.frame = square
         }
+        track.lineWidth = line
+        arc.lineWidth = line
+        if ring.width > 0 {
+            let ringPath = CGPath(ellipseIn: ring, transform: nil)
+            track.path = ringPath
+            arc.path = ringPath
+        }
+        dot.path = CGPath(
+            ellipseIn: CGRect(x: (side - dotSide) / 2, y: (side - dotSide) / 2, width: dotSide, height: dotSide),
+            transform: nil
+        )
+        CATransaction.commit()
+        updateSpin()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateSpin()
+    }
+
+    private func updateSpin() {
+        guard window != nil else {
+            arc.removeAnimation(forKey: Self.spinKey)
+            return
+        }
+        guard arc.animation(forKey: Self.spinKey) == nil else { return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = 0
+        spin.toValue = (arc.contentsAreFlipped() ? 2 : -2) * CGFloat.pi
+        spin.duration = 1.4
+        spin.repeatCount = .infinity
+        spin.isRemovedOnCompletion = false
+        arc.add(spin, forKey: Self.spinKey)
     }
 }
 

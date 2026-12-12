@@ -19,7 +19,11 @@ Shipwatch is a Swift package with no third-party dependencies.
 `StatusItemController` owns an `NSStatusItem` showing a sailboat template image
 plus a status dot, and an `NSPopover` hosting `PopoverView`. The app runs as an
 accessory (`LSUIElement`), so there is no Dock icon. Settings is a regular
-window (`SettingsWindowController`) forced to dark appearance. The sort and
+window (`SettingsWindowController`) forced to dark appearance. Both build their
+SwiftUI views when shown and drop them on close, because a hidden hosting view
+keeps running its timelines and animations. For the same reason the spinning
+`RunningIndicator` is a Core Animation layer and not a SwiftUI `repeatForever`
+animation, which re-rendered the whole view on the main thread every frame. The sort and
 organization buttons open an AppKit `NSMenu`: a SwiftUI `Menu` inside the popover
 stops responding after its first pick until the popover reopens. Settings pop-ups use
 `SettingsPicker`, which takes its width from AppKit: with `fixedSize()` a

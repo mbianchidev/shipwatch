@@ -45,9 +45,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
+    }
+
+    /// The popover only holds its view while it is open: a hidden hosting view keeps running its timelines.
+    private func makeContent() -> NSViewController {
         let host = NSHostingController(rootView: PopoverView(model: model))
         host.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = host
+        return host
     }
 
     /// Re-applies the icon state whenever anything it reads changes.
@@ -123,6 +127,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     func showPopover() {
         guard let button = statusItem.button, !popover.isShown else { return }
         NSApp.activate()
+        if popover.contentViewController == nil { popover.contentViewController = makeContent() }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
@@ -162,6 +167,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     nonisolated func popoverDidClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             statusItem.button?.highlight(false)
+            popover.contentViewController = nil
             model.popoverDidClose()
         }
     }
