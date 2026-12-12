@@ -47,6 +47,35 @@ git stub, so it never touches the network, your Keychain or your clones.
 Windows are drawn offscreen and the app is never activated, so native controls
 (switches, checkboxes, default buttons) render in their inactive tint.
 
+## Resource budget
+
+Shipwatch lives in the menu bar all day, so it has to stay cheap. CI fails when
+it does not:
+
+```bash
+swift run ShipwatchSnapshots --benchmark
+```
+
+This drives the real `StatusItemController` and `SettingsWindowController` with
+the same mocked data as the screenshots, so for about two minutes a second
+sailboat sits in your menu bar and the popover and Settings open and close on
+their own. It prints a table and exits with 1 when a phase is over budget, or 2
+when it could not run.
+
+| Phase | Budget |
+| --- | --- |
+| Nothing on screen (before, between and after opening) | 1.5% of one core |
+| Popover or Settings open with a workflow running | 8% of one core |
+| Memory growth over 15 open and close rounds | 10 MB |
+| Peak memory footprint | 150 MB |
+
+CPU is the median of three 3 s windows. The budgets are in `ResourceBudget` in
+`Sources/ShipwatchSnapshots/Benchmark.swift`. They leave room for a slow CI
+runner: a Mac measures about 0% hidden, 3% with the popover open and 65 MB.
+Raise one only with a reason in the pull request. When a hidden phase fails,
+look for a SwiftUI animation or `TimelineView` that outlives its window, see
+[architecture](architecture.md#menu-bar).
+
 ## Package
 
 ```bash

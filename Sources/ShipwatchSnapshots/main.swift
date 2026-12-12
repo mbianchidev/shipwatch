@@ -388,6 +388,7 @@ let usage = """
 Usage: ShipwatchSnapshots [output-dir]          Render README screenshots (default docs/screenshots).
        ShipwatchSnapshots --iconset <dir>       Write the AppIcon.iconset used by packaging.
        ShipwatchSnapshots --dmg-background <dir> Write the installer background (@1x and @2x PNG).
+       ShipwatchSnapshots --benchmark          Check CPU and memory against the resource budget (shows windows).
 """
 
 MainActor.assumeIsolated {
@@ -406,13 +407,20 @@ MainActor.assumeIsolated {
         }
         return
     }
-    guard arguments.count <= 1, !(arguments.first?.hasPrefix("-") ?? false) else { fail(usage) }
+    let benchmarks = arguments == ["--benchmark"]
+    guard benchmarks || (arguments.count <= 1 && !(arguments.first?.hasPrefix("-") ?? false)) else { fail(usage) }
+
+    let suite = "dev.mbianchi.shipwatch.snapshots.\(ProcessInfo.processInfo.processIdentifier)"
+    guard let defaults = UserDefaults(suiteName: suite) else { fail("Could not open defaults suite \(suite)") }
+    if benchmarks {
+        runBenchmark(model: makeModel(defaults: defaults, signedIn: true)) {
+            defaults.removePersistentDomain(forName: suite)
+        }
+    }
 
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     let output = URL(fileURLWithPath: arguments.first ?? "docs/screenshots")
-    let suite = "dev.mbianchi.shipwatch.snapshots.\(ProcessInfo.processInfo.processIdentifier)"
-    guard let defaults = UserDefaults(suiteName: suite) else { fail("Could not open defaults suite \(suite)") }
     defer { defaults.removePersistentDomain(forName: suite) }
 
     do {

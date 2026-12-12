@@ -4,16 +4,17 @@ import SwiftUI
 
 /// The menu bar icon and its popover.
 @MainActor
-final class StatusItemController: NSObject, NSPopoverDelegate {
+public final class StatusItemController: NSObject, NSPopoverDelegate {
     private let model: AppModel
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let dot = NSView()
     private var frameObserver: (any NSObjectProtocol)?
 
-    init(model: AppModel) {
+    public init(model: AppModel, popoverBehavior: NSPopover.Behavior = .transient) {
         self.model = model
         super.init()
+        popover.behavior = popoverBehavior
         configureButton()
         configurePopover()
         observeModel()
@@ -42,7 +43,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
     }
@@ -124,7 +124,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func showPopover() {
+    public var isPopoverShown: Bool { popover.isShown }
+
+    public func showPopover() {
         guard let button = statusItem.button, !popover.isShown else { return }
         NSApp.activate()
         if popover.contentViewController == nil { popover.contentViewController = makeContent() }
@@ -132,7 +134,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    func closePopover() {
+    public func closePopover() {
         if popover.isShown { popover.performClose(nil) }
     }
 
@@ -157,14 +159,14 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     // MARK: NSPopoverDelegate
 
-    nonisolated func popoverWillShow(_ notification: Notification) {
+    public nonisolated func popoverWillShow(_ notification: Notification) {
         MainActor.assumeIsolated {
             statusItem.button?.highlight(true)
             model.popoverDidOpen()
         }
     }
 
-    nonisolated func popoverDidClose(_ notification: Notification) {
+    public nonisolated func popoverDidClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             statusItem.button?.highlight(false)
             popover.contentViewController = nil

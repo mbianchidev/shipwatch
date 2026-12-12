@@ -38,6 +38,11 @@ jobs:
       - name: Test
         run: swift test
 
+      - name: Check CPU and memory budget
+        run: |
+          echo "## Resource budget" >> "$GITHUB_STEP_SUMMARY"
+          swift run ShipwatchSnapshots --benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Package universal app and DMG
         run: bash scripts/package-macos.sh --universal-build
 

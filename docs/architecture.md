@@ -10,7 +10,7 @@ Shipwatch is a Swift package with no third-party dependencies.
 | `Shipwatch` | Executable entry point: starts `AppDelegate`. |
 | `ShipwatchUpdateHelper` | Bundled in `Contents/Helpers`; replaces the app after it quits and rolls back on failure. |
 | `ShipwatchReleaseTool` | Release-only `keygen`, `sign` and `verify` for update signatures. Not shipped. |
-| `ShipwatchSnapshots` | Renders README screenshots from mocked data, the app iconset and the DMG background. |
+| `ShipwatchSnapshots` | Renders README screenshots from mocked data, the app iconset and the DMG background, and checks the CPU and memory budget (`--benchmark`). |
 | `ShipwatchCoreTests` | Swift Testing suites with mocked HTTP responses and temporary git repositories. |
 | `ShipwatchUpdateTests` | Swift Testing suites with temporary app bundles and fake command runners. |
 
