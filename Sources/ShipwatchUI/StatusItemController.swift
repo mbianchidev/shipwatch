@@ -11,10 +11,11 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
     private let dot = NSView()
     private var frameObserver: (any NSObjectProtocol)?
 
-    public init(model: AppModel, popoverBehavior: NSPopover.Behavior = .transient) {
+    public init(model: AppModel, popoverBehavior: NSPopover.Behavior = .transient, animatesPopover: Bool = true) {
         self.model = model
         super.init()
         popover.behavior = popoverBehavior
+        popover.animates = animatesPopover
         configureButton()
         configurePopover()
         observeModel()
@@ -43,15 +44,29 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.animates = true
         popover.delegate = self
     }
 
     /// The popover only holds its view while it is open: a hidden hosting view keeps running its timelines.
     private func makeContent() -> NSViewController {
-        let host = NSHostingController(rootView: PopoverView(model: model))
-        host.sizingOptions = [.preferredContentSize]
+        // The hosting controller's own size fitting rebuilds the view list on every pass, once a second while
+        // the "Updated 5 s ago" line ticks, so the content reports its size and the controller passes it on.
+        let root = PopoverView(model: model)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] size in
+                self?.resizeContent(to: size)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        let host = NSHostingController(rootView: root)
+        host.sizingOptions = []
+        host.preferredContentSize = host.view.fittingSize
         return host
+    }
+
+    private func resizeContent(to size: CGSize) {
+        guard let content = popover.contentViewController, size.width > 0, size.height > 0,
+              content.preferredContentSize != size else { return }
+        content.preferredContentSize = size
     }
 
     /// Re-applies the icon state whenever anything it reads changes.

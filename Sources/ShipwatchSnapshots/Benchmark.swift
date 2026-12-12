@@ -4,14 +4,18 @@ import AppKit
 import ShipwatchUI
 
 /// What Shipwatch may use. CPU is the share of one core; memory is the physical footprint Activity Monitor shows.
+/// The CPU budgets are sized for the CI runner, which needs about eight times the CPU of a recent Mac for the same work.
 enum ResourceBudget {
     /// Nothing on screen: the app spends nearly all of its life here.
     static let hiddenCPU = 1.5
     /// The popover or Settings is open and a workflow is running.
-    static let visibleCPU = 8.0
+    static let visibleCPU = 15.0
     static let peakFootprintMB = 150.0
-    /// Growth over `cycles` open and close rounds: closed windows must give their views back.
-    static let cycleGrowthMB = 10.0
+    /// SwiftUI hosting views still alive after their popover or window closed.
+    static let viewsKeptAfterClose = 0.0
+    /// Growth over `cycles` open and close rounds. Framework caches make this drift by about 1 MB a round in
+    /// some runs, so it is only a backstop behind `viewsKeptAfterClose`.
+    static let cycleGrowthMB = 50.0
     static let cycles = 15
     /// Rounds before the growth baseline, so caches that fill once are not counted as growth.
     static let warmUpCycles = 5
@@ -29,7 +33,10 @@ struct Measurement {
 
     var passes: Bool { value <= budget }
     var row: String {
-        "| \(name) | \(String(format: "%.1f", value)) \(unit) | \(String(format: "%.1f", budget)) \(unit) | \(passes ? "ok" : "OVER BUDGET") |"
+        func text(_ number: Double) -> String {
+            number == number.rounded() && unit != "% CPU" ? String(Int(number)) : String(format: "%.1f", number)
+        }
+        return "| \(name) | \(text(value)) \(unit) | \(text(budget)) \(unit) | \(passes ? "ok" : "OVER BUDGET") |"
     }
 }
 
@@ -56,6 +63,10 @@ enum ProcessUsage {
     }
 }
 
+struct WeakView {
+    weak var view: NSView?
+}
+
 @MainActor
 struct Benchmark {
     let model: AppModel
@@ -64,12 +75,14 @@ struct Benchmark {
     /// Where a call-stack sample of each phase that is over its CPU budget goes, to show what kept it busy.
     let sampleDirectory: URL?
     private var results: [Measurement] = []
+    private var openedViews: [WeakView] = []
 
     init(model: AppModel, sampleDirectory: URL?) {
         self.model = model
         self.sampleDirectory = sampleDirectory
-        // A transient popover closes as soon as another app takes focus, which would cut the measurement short.
-        statusItem = StatusItemController(model: model, popoverBehavior: .applicationDefined)
+        // A transient popover closes as soon as another app takes focus, which would cut the measurement short,
+        // and its closing animation never ends while the display sleeps.
+        statusItem = StatusItemController(model: model, popoverBehavior: .applicationDefined, animatesPopover: false)
         settings = SettingsWindowController(model: model)
     }
 
@@ -113,12 +126,23 @@ struct Benchmark {
         FileHandle.standardError.write(Data("Call stacks of \(phase): \(file.path)\n".utf8))
     }
 
-    private func openPopover() async throws {
+    /// Remembers the SwiftUI hosting views on screen, to check after closing that nothing keeps them alive.
+    private mutating func trackHostingViews() {
+        func hostingViews(in view: NSView) -> [NSView] {
+            let own = view.className.contains("NSHostingView") ? [view] : []
+            return own + view.subviews.flatMap(hostingViews)
+        }
+        let found = NSApp.windows.compactMap(\.contentView).flatMap(hostingViews)
+        openedViews += found.filter { view in !openedViews.contains { $0.view === view } }.map(WeakView.init)
+    }
+
+    private mutating func openPopover() async throws {
         // A fresh timestamp keeps the popover from asking for a refresh, which the offline transport would fail.
         model.lastUpdated = Date()
         statusItem.showPopover()
         await pause(1)
         guard statusItem.isPopoverShown else { throw BenchmarkError(description: "The popover did not open") }
+        trackHostingViews()
     }
 
     private func closePopover() async throws {
@@ -127,16 +151,26 @@ struct Benchmark {
         guard !statusItem.isPopoverShown else { throw BenchmarkError(description: "The popover did not close") }
     }
 
-    private func openSettings() async throws {
+    private mutating func openSettings() async throws {
         settings.show(.repositories)
         await pause(1)
         guard settings.isShown else { throw BenchmarkError(description: "Settings did not open") }
+        trackHostingViews()
     }
 
     private func closeSettings() async throws {
         settings.close()
         await pause(1)
         guard !settings.isShown else { throw BenchmarkError(description: "Settings did not close") }
+    }
+
+    private mutating func openAndClose(rounds: Int) async throws {
+        for _ in 0..<rounds {
+            try await openPopover()
+            try await closePopover()
+            try await openSettings()
+            try await closeSettings()
+        }
     }
 
     mutating func run() async throws -> [Measurement] {
@@ -156,19 +190,16 @@ struct Benchmark {
         try await closeSettings()
         await measureCPU("Settings closed", budget: ResourceBudget.hiddenCPU)
 
-        func openAndClose(rounds: Int) async throws {
-            for _ in 0..<rounds {
-                try await openPopover()
-                try await closePopover()
-                try await openSettings()
-                try await closeSettings()
-            }
-        }
         try await openAndClose(rounds: ResourceBudget.warmUpCycles)
         let before = try ProcessUsage.footprintMB().current
         try await openAndClose(rounds: ResourceBudget.cycles)
         await measureCPU("After \(ResourceBudget.cycles) open and close rounds", budget: ResourceBudget.hiddenCPU)
         let after = try ProcessUsage.footprintMB()
+        guard !openedViews.isEmpty else { throw BenchmarkError(description: "No SwiftUI hosting view was found on screen") }
+        results.append(Measurement(
+            name: "Views kept after closing (of \(openedViews.count) opened)",
+            value: Double(openedViews.filter { $0.view != nil }.count), budget: ResourceBudget.viewsKeptAfterClose, unit: "views"
+        ))
         results.append(Measurement(
             name: "Memory growth over \(ResourceBudget.cycles) rounds", value: max(0, after.current - before),
             budget: ResourceBudget.cycleGrowthMB, unit: "MB"

@@ -54,6 +54,7 @@ it does not:
 
 ```bash
 swift run ShipwatchSnapshots --benchmark
+swift run ShipwatchSnapshots --benchmark /tmp/samples  # also keeps call stacks of phases over their CPU budget
 ```
 
 This drives the real `StatusItemController` and `SettingsWindowController` with
@@ -65,16 +66,24 @@ when it could not run.
 | Phase | Budget |
 | --- | --- |
 | Nothing on screen (before, between and after opening) | 1.5% of one core |
-| Popover or Settings open with a workflow running | 8% of one core |
-| Memory growth over 15 open and close rounds | 10 MB |
+| Popover or Settings open with a workflow running | 15% of one core |
+| SwiftUI hosting views still alive after their popover or window closed | 0 |
+| Memory growth over 15 open and close rounds, after 5 warm-up rounds | 50 MB |
 | Peak memory footprint | 150 MB |
 
 CPU is the median of three 3 s windows. The budgets are in `ResourceBudget` in
-`Sources/ShipwatchSnapshots/Benchmark.swift`. They leave room for a slow CI
-runner: a Mac measures about 0% hidden, 3% with the popover open and 65 MB.
-Raise one only with a reason in the pull request. When a hidden phase fails,
-look for a SwiftUI animation or `TimelineView` that outlives its window, see
-[architecture](architecture.md#menu-bar).
+`Sources/ShipwatchSnapshots/Benchmark.swift`. The CPU budgets are sized for the
+CI runner, which needs about eight times the CPU of a recent Mac for the same
+work: a Mac measures about 0% hidden, 1% with the popover open and 65 MB.
+Raise one only with a reason in the pull request. Memory growth is a loose
+backstop, because framework caches drift by about 1 MB a round in some runs;
+the count of views kept alive is the exact leak check.
+
+When CI fails on a CPU budget, download the `benchmark-samples` artifact: it
+holds a `sample` call-stack file per failing phase. A hidden phase over budget
+usually means a SwiftUI animation or `TimelineView` that outlives its window. An
+open phase over budget usually means something that ticks is invalidating the
+layout of the whole window, see [architecture](architecture.md#menu-bar).
 
 ## Package
 

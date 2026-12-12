@@ -23,7 +23,11 @@ window (`SettingsWindowController`) forced to dark appearance. Both build their
 SwiftUI views when shown and drop them on close, because a hidden hosting view
 keeps running its timelines and animations. For the same reason the spinning
 `RunningIndicator` is a Core Animation layer and not a SwiftUI `repeatForever`
-animation, which re-rendered the whole view on the main thread every frame. The sort and
+animation, which re-rendered the whole view on the main thread every frame. The
+popover does not use `NSHostingController.sizingOptions`: that size fitting
+rebuilds the view list on every layout pass, once a second while a relative
+time ticks, so `PopoverView` reports its size and the controller sets
+`contentSize`. The sort and
 organization buttons open an AppKit `NSMenu`: a SwiftUI `Menu` inside the popover
 stops responding after its first pick until the popover reopens. Settings pop-ups use
 `SettingsPicker`, which takes its width from AppKit: with `fixedSize()` a
