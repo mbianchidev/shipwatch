@@ -65,16 +65,16 @@ when it could not run.
 
 | Phase | Budget |
 | --- | --- |
-| Nothing on screen (before, between and after opening) | 1.5% of one core |
-| Popover or Settings open with a workflow running | 15% of one core |
+| Nothing on screen (before, between and after opening) | 1% of one core |
+| Popover or Settings open with a workflow running | 6% of one core |
 | SwiftUI hosting views still alive after their popover or window closed | 0 |
 | Memory growth over 15 open and close rounds, after 5 warm-up rounds | 50 MB |
 | Peak memory footprint | 150 MB |
 
 CPU is the median of three 3 s windows. The budgets are in `ResourceBudget` in
-`Sources/ShipwatchSnapshots/Benchmark.swift`. The CPU budgets are sized for the
-CI runner, which needs about eight times the CPU of a recent Mac for the same
-work: a Mac measures about 0% hidden, 1% with the popover open and 65 MB.
+`Sources/ShipwatchSnapshots/Benchmark.swift`. They are several times what a Mac
+and the CI runner measure, so a busy runner does not fail the run: both measure
+about 0.1% hidden, 1% with the popover open and 65 to 90 MB.
 Raise one only with a reason in the pull request. Memory growth is a loose
 backstop, because framework caches drift by about 1 MB a round in some runs;
 the count of views kept alive is the exact leak check.

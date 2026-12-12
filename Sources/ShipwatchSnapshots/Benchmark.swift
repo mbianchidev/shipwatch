@@ -4,12 +4,12 @@ import AppKit
 import ShipwatchUI
 
 /// What Shipwatch may use. CPU is the share of one core; memory is the physical footprint Activity Monitor shows.
-/// The CPU budgets are sized for the CI runner, which needs about eight times the CPU of a recent Mac for the same work.
+/// The CPU budgets are several times what a Mac and the CI runner measure, so a busy runner does not fail the run.
 enum ResourceBudget {
     /// Nothing on screen: the app spends nearly all of its life here.
-    static let hiddenCPU = 1.5
+    static let hiddenCPU = 1.0
     /// The popover or Settings is open and a workflow is running.
-    static let visibleCPU = 15.0
+    static let visibleCPU = 6.0
     static let peakFootprintMB = 150.0
     /// SwiftUI hosting views still alive after their popover or window closed.
     static let viewsKeptAfterClose = 0.0
