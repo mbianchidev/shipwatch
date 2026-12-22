@@ -19,8 +19,8 @@ share access tokens or private repository data.
 
 For new features or larger design changes, open an issue describing the problem
 and the proposed approach before writing a lot of code. Shipwatch aims to stay
-tiny and read-only, so proposals that need write access to GitHub are unlikely
-to be accepted.
+tiny and, apart from opt-in job reruns, read-only, so proposals that need more
+write access to GitHub are unlikely to be accepted.
 
 Report vulnerabilities through the [private security process](SECURITY.md), not
 public issues. See [SUPPORT.md](SUPPORT.md) for where to ask questions.
@@ -44,8 +44,9 @@ explains the code layout. UI contributors should also read the
 - Add tests for behavior you introduce or fix. Use the mocked HTTP transport,
   temporary directories and synthetic fixtures, never real user data or live
   network calls.
-- Shipwatch only reads from GitHub. Do not add requests that write to GitHub or
-  widen the GitHub App permissions.
+- Shipwatch only reads from GitHub, except for the opt-in
+  [job reruns](docs/usage.md#rerun-jobs-without-a-runner). Do not add other
+  requests that write to GitHub or widen the GitHub App permissions.
 - Update the relevant guide in `docs/` when behavior, settings, defaults or
   setup change, and regenerate screenshots for visible UI changes. Keep the
   README a short landing page.

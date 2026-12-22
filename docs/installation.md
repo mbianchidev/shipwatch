@@ -70,7 +70,8 @@ Click the sailboat and choose one:
   [GitHub App setup](github-app-setup.md).
 - **Use GitHub CLI token**: reuses `gh auth token` if the
   [GitHub CLI](https://cli.github.com) is installed and signed in. Shipwatch only
-  sends read requests, but that token keeps whatever scopes `gh` has.
+  sends read requests unless you turn on
+  [job reruns](usage.md#rerun-jobs-without-a-runner), but that token keeps whatever scopes `gh` has.
 
 Then click **Add Repositories…** and pick what to watch. See [Usage](usage.md).
 

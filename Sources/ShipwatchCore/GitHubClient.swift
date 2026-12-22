@@ -17,6 +17,8 @@ public actor GitHubClient {
     /// requests' head commits; cached ones not read in the current refresh are dropped.
     private var transientPages: Set<URL> = []
     private var neverStartedCache: [Int: (updatedAt: Date, neverStarted: Bool)] = [:]
+    /// Runs that need no rerun, or just got one, until they change.
+    private var settledRuns: [Int: Date] = [:]
     /// Alert lists that answered 403 or 404, and when. Unlike 304s, those answers count against the rate limit.
     private var unreadableAlerts: [URL: Date] = [:]
     private let alertRetryInterval: TimeInterval = 15 * 60
@@ -375,6 +377,46 @@ public actor GitHubClient {
         if conditional { transientPages.insert(url) }
         let (data, _) = try await get(url, conditional: conditional)
         return try JSON.decode(JobsPage.self, from: data)
+    }
+
+    // MARK: Reruns
+
+    /// Reruns the failed jobs of each recent run in which GitHub had no hosted runner for a job, and returns how many
+    /// runs that were. The only request that changes anything on GitHub: call it only for repositories the user turned
+    /// reruns on for. Needs write access to Actions and read access to Checks.
+    public func rerunUnacquiredJobs(_ ref: RepoRef, actor: String? = nil) async throws -> Int {
+        let runs = try await workflowRuns(ref, actor: actor) ?? []
+        var rerun = 0
+        for run in UnacquiredJobs.candidates(runs, now: now()) where settledRuns[run.id] != run.updatedAt {
+            if try await hasUnacquiredJob(run, ref: ref) {
+                try await rerunFailedJobs(ref, runID: run.id)
+                log.notice("Reran workflow run \(run.id) after attempt \(run.runAttempt ?? 1): no hosted runner acquired a job")
+                rerun += 1
+            }
+            settledRuns[run.id] = run.updatedAt
+        }
+        return rerun
+    }
+
+    private func hasUnacquiredJob(_ run: WorkflowRun, ref: RepoRef) async throws -> Bool {
+        struct Annotation: Decodable { var message: String? }
+        let jobs = try await jobsPage(ref, runID: run.id, conditional: false).jobs
+        for id in UnacquiredJobs.suspects(jobs).compactMap(\.id) {
+            let url = api.appending(path: "repos/\(ref.owner)/\(ref.name)/check-runs/\(id)/annotations")
+            let (data, _) = try await get(url)
+            let annotations = try JSON.decode([Annotation].self, from: data)
+            if annotations.contains(where: { $0.message?.contains(UnacquiredJobs.message) == true }) { return true }
+        }
+        return false
+    }
+
+    private func rerunFailedJobs(_ ref: RepoRef, runID: Int) async throws {
+        var request = try await authorizedRequest(
+            api.appending(path: "repos/\(ref.owner)/\(ref.name)/actions/runs/\(runID)/rerun-failed-jobs")
+        )
+        request.httpMethod = "POST"
+        let (data, response) = try await transport.send(request)
+        try check(response, data: data)
     }
 
     // MARK: Security alerts

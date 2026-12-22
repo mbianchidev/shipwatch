@@ -133,6 +133,9 @@ func makeModel(defaults: UserDefaults, signedIn: Bool) -> AppModel {
     let statuses = mockStatuses()
     var repos = RepoList(statuses.map { TrackedRepo(ref: $0.ref, hidden: hidden.contains($0.ref.fullName)) })
     repos.addGroup(named: "Tools", members: ["octocat/cli-tool", "octocat/dotfiles", "octocat/experiments"])
+    if let tools = repos.groups.first?.id { repos.setRerunsUnacquired(group: tools, true) }
+    repos.setRerunsUnacquired(["octocat/dotfiles"], false)
+    repos.setRerunsUnacquired(["octocat/api-server"], true)
     prefs.repos = repos
     prefs.cliFallback = true
     prefs.showSecurityAlerts = true

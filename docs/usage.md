@@ -165,7 +165,7 @@ inside the group. The arrows turn blue while the order isn't Custom.
 ## Groups
 
 <p align="center">
-  <img src="screenshots/settings-repositories.png" alt="Repositories settings with a search field, a Notify column with the bell on for two repositories, a Mine column with the person on for infra, a Group column, a Tools group header row with Edit and Ungroup, and its three indented repositories between ungrouped ones" width="560">
+  <img src="screenshots/settings-repositories.png" alt="Repositories settings with a search field, a Notify column with the bell on for two repositories, a Mine column with the person on for infra, a Rerun column with the arrow on for api-server and the Tools group, a Group column, a Tools group header row with Edit and Ungroup, and its three indented repositories between ungrouped ones" width="560">
 </p>
 
 A group shows as one row: its name, how many repositories it holds, the open
@@ -247,6 +247,9 @@ The repositories shown in the list, in order.
 - Click the person to count [only yours](#only-mine) for the repository.
   Right-click selected rows for **Show Only My Issues, PRs and Runs** to turn it
   on for all of them.
+- Click the circled arrow in the **Rerun** column of a repository or a group to
+  [rerun jobs without a runner](#rerun-jobs-without-a-runner). The right-click
+  menus have it too, for all selected repositories at once.
 - Select rows and click **-** (or press Delete), or right-click a repository and
   choose **Remove from Shipwatch…**, to stop tracking it. A right-click on a
   selected row acts on every selected repository. Shipwatch asks first; the
@@ -255,6 +258,36 @@ The repositories shown in the list, in order.
   its clones out of [Track N Found Here](#ignored-repositories).
 - The **Access** column shows whether the current sign-in can read each
   repository. **Grant…** opens the GitHub App installation page.
+
+#### Rerun jobs without a runner
+
+Off by default. When GitHub has no machine for a job in time, the job is
+cancelled after about 15 minutes with "The job was not acquired by Runner of type
+hosted even after multiple attempts". Turn on **Rerun** for a repository or a
+group, and Shipwatch reruns such runs. This is the only thing Shipwatch ever
+changes on GitHub.
+
+- Turning it on or off for a group applies to all its repositories. You can then
+  switch single ones; the others keep following the group, and so do
+  repositories you add to it later. One that only follows its group stops when it
+  leaves the group.
+- After each refresh, Shipwatch looks at the latest run of each workflow, branch
+  and event among the repository's 50 most recent runs, on every branch. It only
+  acts once the whole run has ended, within the last 24 hours, and only when that
+  exact message is on one of its jobs, so runs you cancel yourself stay cancelled.
+- It does the same as **Re-run failed jobs** on GitHub: jobs that passed are kept,
+  but jobs of the same run that failed for another reason run again too, which
+  uses Actions minutes.
+- It stops when the run has had 5 attempts, counting the first one and reruns
+  started by anyone.
+- Repositories that count [only yours](#only-mine) only rerun runs you triggered.
+- Shipwatch has to be running. Each new unsuccessful run costs one request for its
+  jobs and up to 10 for their messages.
+
+It needs write access to the repository and, with the GitHub App, the
+[rerun permissions](github-app-setup.md#job-rerun-permissions). An orange arrow
+means the last check failed; hover it for the reason. Shipwatch tries again after
+15 minutes, or right away when you turn it off and on.
 
 #### Renamed and transferred repositories
 

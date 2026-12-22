@@ -49,9 +49,12 @@ warnings. No formatter is configured. Run `shellcheck` on changed scripts and
 
 ## Safety and implementation
 
-- Shipwatch only reads from GitHub. Do not add requests that change GitHub
-  data or ask for write permissions. The only POSTs are GraphQL queries, the
-  OAuth device flow and token refresh.
+- Shipwatch only reads from GitHub, with one opt-in exception: rerunning the
+  failed jobs of a run no hosted runner acquired
+  (`GitHubClient.rerunUnacquiredJobs`), only for repositories the user turned it
+  on for. Do not add other requests that change GitHub data or need write
+  permissions. The only other POSTs are GraphQL queries, the OAuth device flow
+  and token refresh.
 - Local clone sync is opt-in and fast-forward only. Never add git commands that
   commit, reset, stash, check out, rebase, force, push or delete anything, and
   keep git non-interactive. `CloneSyncerTests` use temporary repositories

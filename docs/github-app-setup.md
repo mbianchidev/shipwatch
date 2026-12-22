@@ -54,6 +54,19 @@ those counts show as unknown. GitHub also needs your own access to allow it:
 write access for Dependabot and code scanning alerts, admin for secret scanning
 alerts (organization owners and security managers can read all of them).
 
+### Job rerun permissions
+
+Only needed for
+[rerunning jobs without a runner](usage.md#rerun-jobs-without-a-runner):
+
+| Permission | Access | Used for |
+| --- | --- | --- |
+| Actions | **Read and write** instead of Read-only | rerunning failed jobs |
+| Checks | Read-only | the message that says no hosted runner acquired the job |
+
+Every installation has to approve them, as above. GitHub also needs your own
+write access to the repository.
+
 ## 2. Note the Client ID and slug
 
 On the app's page:
@@ -96,8 +109,8 @@ needs a token and keeps it in memory only. It looks for `gh` in
 Finder don't inherit your shell `PATH`.
 
 Note that `gh` tokens usually carry broad scopes such as `repo`, which already
-covers security alerts. Shipwatch only issues read requests, but the GitHub App is
-the least-privilege option.
+covers security alerts and job reruns. Shipwatch only issues read requests unless
+you turn job reruns on, but the GitHub App is the least-privilege option.
 
 ## Sign out
 

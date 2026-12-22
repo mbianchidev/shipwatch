@@ -50,6 +50,11 @@ public enum Banner: Equatable, Sendable {
     case error(String)
 }
 
+public struct RerunProblem: Equatable, Sendable {
+    public var message: String
+    public var at: Date
+}
+
 public enum CLIStatus: Equatable, Sendable {
     case unknown
     case notInstalled
@@ -95,6 +100,8 @@ public final class AppModel {
     public var lastRefreshDuration: TimeInterval?
     public var banner: Banner?
     public var rateLimitedUntil: Date?
+    /// Why the last rerun check of a repository failed. It is tried again after `rerunRetryInterval`.
+    public private(set) var rerunProblems: [TrackedRepo.ID: RerunProblem] = [:]
 
     // Account
     public var authMethod: AuthMethod?
@@ -131,6 +138,8 @@ public final class AppModel {
     @ObservationIgnored private let statusCache: StatusCache?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var isRerunning = false
+    private static let rerunRetryInterval: TimeInterval = 15 * 60
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var wakeObserver: (any NSObjectProtocol)?
@@ -401,6 +410,7 @@ public final class AppModel {
             saveStatuses()
             let fresh = statuses
             Task { await workspace.afterRefresh(statuses: fresh) }
+            Task { await rerunUnacquiredJobs() }
             if let limit = batch.rateLimit, limit.remaining < 50 {
                 uiLog.notice("GitHub rate limit low: \(limit.remaining) left")
             }
@@ -447,6 +457,50 @@ public final class AppModel {
             uiLog.notice("\(item.ref.fullName, privacy: .private) released \(item.release.tagName, privacy: .private)")
         }
         notifier.post(found)
+    }
+
+    // MARK: Reruns
+
+    public func rerunsUnacquired(_ id: TrackedRepo.ID) -> Bool {
+        prefs.repos.items.first { $0.id == id }.map(prefs.repos.rerunsUnacquired) ?? false
+    }
+
+    public func setRerunsUnacquired(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
+        prefs.repos.setRerunsUnacquired(ids, enabled)
+        rerunSettingChanged(ids, enabled)
+    }
+
+    public func setRerunsUnacquired(group: RepoGroup.ID, _ enabled: Bool) {
+        prefs.repos.setRerunsUnacquired(group: group, enabled)
+        rerunSettingChanged(prefs.repos.members(of: group).map(\.id), enabled)
+    }
+
+    /// Checks right away, also where the last check failed, so newly granted access is picked up.
+    private func rerunSettingChanged(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
+        for id in ids { rerunProblems[id] = nil }
+        if enabled { requestRefresh(force: true) }
+    }
+
+    /// Reruns jobs no hosted runner acquired in the repositories it is on for, then refreshes to show them queued.
+    private func rerunUnacquiredJobs() async {
+        guard !isRerunning else { return }
+        isRerunning = true
+        defer { isRerunning = false }
+        var rerun = 0
+        for repo in prefs.repos.items {
+            // Read again for each repository: it may have been turned off or signed out while an earlier one was checked.
+            guard authMethod != nil, rerunsUnacquired(repo.id), let status = statuses[repo.id], status.problem == nil else { continue }
+            if let problem = rerunProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.rerunRetryInterval { continue }
+            do {
+                rerun += try await authorized { try await $0.rerunUnacquiredJobs(status.ref, actor: status.onlyMine) }
+                rerunProblems[repo.id] = nil
+            } catch {
+                uiLog.error("Unacquired jobs of \(status.ref.fullName, privacy: .private) could not be rerun: \(error.localizedDescription, privacy: .public)")
+                if let error = error as? GitHubError, error.affectsEveryRequest { break }
+                rerunProblems[repo.id] = RerunProblem(message: error.localizedDescription, at: Date())
+            }
+        }
+        if rerun > 0 { requestRefresh(force: true) }
     }
 
     // MARK: Status cache
@@ -716,6 +770,7 @@ public final class AppModel {
         installations = []
         installationRepoCounts = [:]
         statuses = [:]
+        rerunProblems = [:]
         lastUpdated = nil
         nextRefresh = nil
         rateLimitedUntil = nil
@@ -755,6 +810,7 @@ public final class AppModel {
         prefs.repos = repos
         for id in ids {
             statuses[id] = nil
+            rerunProblems[id] = nil
             expanded.remove(id)
         }
         if !prefs.releaseNotifications.isDisjoint(with: ids) { prefs.releaseNotifications.subtract(ids) }
