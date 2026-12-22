@@ -20,7 +20,7 @@ struct RepositoriesSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Repositories shown in the menu, in this order. Drag to reorder, pick a group in the Group column, click the eye to hide or show, the bell for release notifications and the person to count only yours. Groups collapse into one row in the menu, and here with the arrow.")
+            Text("Repositories shown in the menu, in this order. Drag to reorder, pick a group in the Group column, click the eye to hide or show, the bell for release notifications, the person to count only yours, and the circled arrow to rerun jobs that got no GitHub-hosted runner. Groups collapse into one row in the menu, and here with the arrow.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,6 +117,7 @@ struct RepositoriesSettingsView: View {
             Text("Mine").frame(width: RepoSettingsRow.mineWidth, alignment: .leading)
             Text("Repository")
             Spacer()
+            Text("Rerun").frame(width: RerunButton.width, alignment: .leading)
             Text("Group").frame(width: RepoSettingsRow.groupWidth, alignment: .leading)
             Text("Access").frame(width: RepoSettingsRow.accessWidth, alignment: .leading)
         }
@@ -285,6 +286,10 @@ struct GroupSettingsRow: View {
                 .focused(focus, equals: group.id)
                 .accessibilityLabel("Group name")
             Spacer(minLength: 8)
+            RerunButton(
+                isOn: group.rerunsUnacquired, name: group.displayName,
+                scope: "in every repository of the group"
+            ) { model.setRerunsUnacquired(group: group.id, !group.rerunsUnacquired) }
             HStack(spacing: 10) {
                 Text(model.prefs.repos.members(of: group.id).count.counted("repository", "repositories"))
                     .foregroundStyle(.secondary)
@@ -308,6 +313,9 @@ struct GroupSettingsRow: View {
         .contextMenu {
             Button("Edit…") { model.showGroupEditor(.edit(group.id)) }
             Button("Rename") { focus.wrappedValue = group.id }
+            Button(RerunButton.menuTitle(isOn: group.rerunsUnacquired)) {
+                model.setRerunsUnacquired(group: group.id, !group.rerunsUnacquired)
+            }
             Divider()
             Button(isCollapsed ? "Expand" : "Collapse", action: toggle)
                 .disabled(isSearching)
@@ -339,6 +347,8 @@ struct RepoSettingsRow: View {
     /// Asks to remove `targets()` from Shipwatch.
     let remove: () -> Void
 
+    private var reruns: Bool { model.prefs.repos.rerunsUnacquired(repo) }
+
     var body: some View {
         HStack(spacing: 0) {
             GripDots()
@@ -367,6 +377,10 @@ struct RepoSettingsRow: View {
             .lineLimit(1)
             .padding(.leading, repo.group == nil ? 0 : 18)
             Spacer(minLength: 8)
+            RerunButton(
+                isOn: reruns, name: repo.ref.fullName, scope: "in this repository",
+                problem: reruns ? model.rerunProblems[repo.id]?.message : nil
+            ) { model.setRerunsUnacquired([repo.id], !reruns) }
             groupMenu
                 .frame(width: Self.groupWidth, alignment: .leading)
             access
@@ -399,6 +413,8 @@ struct RepoSettingsRow: View {
                     model.setOnlyMine(ids, !mine)
                 }
             }
+            let rerunning = ids.allSatisfy(model.rerunsUnacquired)
+            Button(RerunButton.menuTitle(isOn: rerunning)) { model.setRerunsUnacquired(ids, !rerunning) }
             Divider()
             let count = ids.count
             Button(count == 1 ? "Remove from Shipwatch…" : "Remove \(count) Repositories from Shipwatch…", role: .destructive, action: remove)
@@ -508,6 +524,44 @@ struct RepoSettingsRow: View {
         }
         .font(.system(size: 12.5))
         .lineLimit(1)
+    }
+}
+
+/// The arrow: reruns workflow runs in which GitHub had no hosted runner for a job.
+private struct RerunButton: View {
+    static let width: CGFloat = 48
+    let isOn: Bool
+    let name: String
+    let scope: String
+    var problem: String?
+    let toggle: () -> Void
+
+    static func menuTitle(isOn: Bool) -> String {
+        isOn ? "Stop Rerunning Jobs Without a Runner" : "Rerun Jobs Without a Runner"
+    }
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: problem != nil ? "exclamationmark.arrow.circlepath" : isOn ? "arrow.clockwise.circle.fill" : "arrow.clockwise.circle")
+                .font(.system(size: 13))
+                .foregroundStyle(problem != nil ? AnyShapeStyle(Theme.warning) : isOn ? AnyShapeStyle(Theme.link) : AnyShapeStyle(.tertiary))
+                .frame(width: 30, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: Self.width, alignment: .leading)
+        .help(help)
+        .accessibilityLabel("Rerun jobs without a runner for \(name)")
+        .accessibilityValue(problem.map { "On, last check failed: \($0)" } ?? (isOn ? "On" : "Off"))
+    }
+
+    private var help: String {
+        if let problem {
+            return "The last check failed: \(problem)\nReruns need write access to Actions and read access to Checks. Click to turn them off."
+        }
+        return isOn
+            ? "Stop rerunning jobs \(scope) that GitHub had no hosted runner for"
+            : "Rerun jobs \(scope) that failed because no GitHub-hosted runner acquired them"
     }
 }
 

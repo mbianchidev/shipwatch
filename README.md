@@ -72,8 +72,8 @@ use the GitHub CLI option. To build from source, see
 - **Dependabot apart.** `11 PRs (5 dependabot)` tells you how much is real
   review work, a mark shows whether the Dependabot ones pass CI, and each count
   opens the matching list.
-- **Read-only.** The GitHub App only asks for read permissions, and Shipwatch
-  never changes anything on GitHub.
+- **Read-only by default.** Shipwatch changes nothing on GitHub unless you turn on
+  [job reruns](docs/usage.md#rerun-jobs-without-a-runner) for a repository or group.
 - **Light on rate limits.** One GraphQL query per 10 repositories, and workflow
   run requests that come back as `304 Not Modified` when nothing changed.
 - **No server, no analytics.** Shipwatch talks to GitHub directly and keeps the
@@ -136,6 +136,8 @@ Every setting and its default is in [Usage](docs/usage.md). For problems, see
   release. A tag push alone doesn't count.
 - Optional, per repository or everywhere: count only the issues and pull requests
   assigned to you and the workflow runs you triggered.
+- Optional, per group or repository: rerun jobs that failed because no
+  GitHub-hosted runner acquired them.
 - Optional: pull requests waiting for your review, all of them or only those
   still needing an approval, with a chip to list those repositories.
 - Sort the list by your custom order, name or last activity, and narrow it to

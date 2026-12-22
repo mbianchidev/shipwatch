@@ -28,7 +28,7 @@ public struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .top)
             .background(Theme.settingsContent)
         }
-        .frame(width: 640)
+        .frame(width: 688)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)

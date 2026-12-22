@@ -57,6 +57,16 @@ limit was reached (fix it under **Settings > Billing and plans** on GitHub), or
 which part of the workflow file is invalid. Re-run or push again afterwards;
 Shipwatch picks up the new run on the next refresh.
 
+## The Rerun arrow is orange
+
+Shipwatch couldn't check for or [rerun](usage.md#rerun-jobs-without-a-runner) jobs
+that got no runner. Hover the arrow for GitHub's message. "Resource not accessible
+by integration" means the GitHub App lacks the
+[rerun permissions](github-app-setup.md#job-rerun-permissions) or the installation
+hasn't approved them. You also need write access to the repository, and GitHub
+refuses reruns while the workflow is disabled. Turn **Rerun** off and on to try
+again right away.
+
 ## The security alerts shield shows "?"
 
 Shipwatch couldn't read at least one kind of alert and found none open in the

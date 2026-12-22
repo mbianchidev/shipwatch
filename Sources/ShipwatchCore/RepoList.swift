@@ -6,17 +6,22 @@ public struct TrackedRepo: Codable, Equatable, Sendable, Identifiable {
     public var group: RepoGroup.ID?
     /// Names the repository had before GitHub reported a rename or transfer, so clones with old remotes still match.
     public var formerRefs: [RepoRef]
+    /// Rerun jobs no hosted runner acquired, or `nil` to follow the group.
+    public var rerunsUnacquired: Bool?
 
-    public init(ref: RepoRef, hidden: Bool = false, group: RepoGroup.ID? = nil, formerRefs: [RepoRef] = []) {
+    public init(
+        ref: RepoRef, hidden: Bool = false, group: RepoGroup.ID? = nil, formerRefs: [RepoRef] = [], rerunsUnacquired: Bool? = nil
+    ) {
         self.ref = ref
         self.hidden = hidden
         self.group = group
         self.formerRefs = formerRefs
+        self.rerunsUnacquired = rerunsUnacquired
     }
 
     public var id: String { ref.key }
 
-    enum CodingKeys: String, CodingKey { case ref, hidden, group, formerRefs }
+    enum CodingKeys: String, CodingKey { case ref, hidden, group, formerRefs, rerunsUnacquired }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -24,6 +29,7 @@ public struct TrackedRepo: Codable, Equatable, Sendable, Identifiable {
         hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         group = try container.decodeIfPresent(RepoGroup.ID.self, forKey: .group)
         formerRefs = try container.decodeIfPresent([RepoRef].self, forKey: .formerRefs) ?? []
+        rerunsUnacquired = try container.decodeIfPresent(Bool.self, forKey: .rerunsUnacquired)
     }
 }
 
@@ -33,11 +39,14 @@ public struct RepoGroup: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     /// Whether the menu lists the members, kept across launches.
     public var isExpanded: Bool
+    /// Rerun jobs no hosted runner acquired, in every member that doesn't say otherwise.
+    public var rerunsUnacquired: Bool
 
-    public init(id: UUID = UUID(), name: String, isExpanded: Bool = false) {
+    public init(id: UUID = UUID(), name: String, isExpanded: Bool = false, rerunsUnacquired: Bool = false) {
         self.id = id
         self.name = name
         self.isExpanded = isExpanded
+        self.rerunsUnacquired = rerunsUnacquired
     }
 
     public var entryID: String { Self.entryID(id) }
@@ -51,13 +60,14 @@ public struct RepoGroup: Codable, Equatable, Sendable, Identifiable {
     /// Distinct from every `RepoRef.key`, which always contains a slash.
     public static func entryID(_ id: UUID) -> String { "group:\(id.uuidString)" }
 
-    enum CodingKeys: String, CodingKey { case id, name, isExpanded }
+    enum CodingKeys: String, CodingKey { case id, name, isExpanded, rerunsUnacquired }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         isExpanded = try container.decodeIfPresent(Bool.self, forKey: .isExpanded) ?? false
+        rerunsUnacquired = try container.decodeIfPresent(Bool.self, forKey: .rerunsUnacquired) ?? false
     }
 }
 
@@ -359,6 +369,33 @@ public struct RepoList: Codable, Equatable, Sendable {
             }
         }
         normalize()
+    }
+
+    // MARK: Reruns
+
+    /// Whether jobs no hosted runner acquired are rerun: the repository's own choice, else its group's, else off.
+    public func rerunsUnacquired(_ repo: TrackedRepo) -> Bool {
+        repo.rerunsUnacquired ?? groupReruns(repo)
+    }
+
+    private func groupReruns(_ repo: TrackedRepo) -> Bool {
+        repo.group.flatMap(group)?.rerunsUnacquired ?? false
+    }
+
+    /// A repository set to what its group says follows the group again.
+    public mutating func setRerunsUnacquired(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].rerunsUnacquired = enabled == groupReruns(items[index]) ? nil : enabled
+        }
+    }
+
+    /// Applies to every member, dropping their own choices.
+    public mutating func setRerunsUnacquired(group id: RepoGroup.ID, _ enabled: Bool) {
+        guard let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        groups[index].rerunsUnacquired = enabled
+        for index in items.indices where items[index].group == id {
+            items[index].rerunsUnacquired = nil
+        }
     }
 
     // MARK: Layout

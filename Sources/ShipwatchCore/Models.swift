@@ -93,12 +93,14 @@ public struct WorkflowRun: Codable, Equatable, Sendable, Identifiable {
     public var createdAt: Date
     public var updatedAt: Date
     public var runStartedAt: Date?
+    /// 1 for the first attempt, one more for every rerun.
+    public var runAttempt: Int?
     /// Every failed job ended without a runner or a single step. Read from the run's jobs; GitHub's run JSON
     /// doesn't have it, only the status cache does.
     public var jobsNeverStarted = false
 
     enum CodingKeys: String, CodingKey {
-        case id, name, workflowId, runNumber, status, conclusion, headBranch, event, htmlUrl, createdAt, updatedAt, runStartedAt
+        case id, name, workflowId, runNumber, status, conclusion, headBranch, event, htmlUrl, createdAt, updatedAt, runStartedAt, runAttempt
         case jobsNeverStarted
     }
 
@@ -116,13 +118,14 @@ public struct WorkflowRun: Codable, Equatable, Sendable, Identifiable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         runStartedAt = try container.decodeIfPresent(Date.self, forKey: .runStartedAt)
+        runAttempt = try container.decodeIfPresent(Int.self, forKey: .runAttempt)
         jobsNeverStarted = try container.decodeIfPresent(Bool.self, forKey: .jobsNeverStarted) ?? false
     }
 
     public init(
         id: Int, name: String?, workflowId: Int, runNumber: Int, status: String?, conclusion: String?,
         headBranch: String?, event: String? = "push", htmlUrl: URL, createdAt: Date, updatedAt: Date,
-        runStartedAt: Date? = nil
+        runStartedAt: Date? = nil, runAttempt: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -136,6 +139,7 @@ public struct WorkflowRun: Codable, Equatable, Sendable, Identifiable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.runStartedAt = runStartedAt
+        self.runAttempt = runAttempt
     }
 
     public var isActive: Bool { CIEvaluator.activeStatuses.contains(status ?? "") }
@@ -159,6 +163,8 @@ public struct WorkflowJob: Equatable, Sendable, Decodable {
         public var name: String?
     }
 
+    /// Also the ID of the job's check run.
+    public var id: Int?
     /// `queued`, `in_progress`, `completed`, `waiting`, `requested` or `pending`.
     public var status: String?
     public var conclusion: String?
@@ -169,9 +175,10 @@ public struct WorkflowJob: Equatable, Sendable, Decodable {
     public var steps: [Step]?
 
     public init(
-        status: String? = "completed", conclusion: String?, labels: [String]? = nil, runnerId: Int? = nil,
+        id: Int? = nil, status: String? = "completed", conclusion: String?, labels: [String]? = nil, runnerId: Int? = nil,
         runnerName: String? = nil, steps: [Step]? = nil
     ) {
+        self.id = id
         self.status = status
         self.conclusion = conclusion
         self.labels = labels
