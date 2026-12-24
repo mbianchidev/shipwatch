@@ -105,10 +105,10 @@ public struct WorkspaceScanner: Sendable {
             return
         }
         guard depth < Self.maxDepth else { return }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey]
         let children: [URL]
         do {
-            children = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            children = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
         } catch {
             result.unreadable.append(directory)
             return
@@ -118,6 +118,8 @@ public struct WorkspaceScanner: Sendable {
                   values.isDirectory == true, values.isSymbolicLink != true, values.isPackage != true,
                   !Self.skippedFolderNames.contains(child.lastPathComponent)
             else { continue }
+            // Repositories such as `.github-private` are clones too, but caches and tool folders aren't searched.
+            if values.isHidden == true, !fileManager.fileExists(atPath: child.appendingPathComponent(".git").path) { continue }
             visit(child, depth: depth + 1, names: names, excluded: excluded, into: &result)
         }
     }

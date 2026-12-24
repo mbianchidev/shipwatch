@@ -122,8 +122,9 @@ installed, and shows why in Settings > General. See
   repositories you don't track are counted under the table instead: click
   **Track N Found Here…** to add them.
 - The clone must be inside the workspace folder, at most 3 levels deep, and not
-  in an excluded folder. Hidden folders, `node_modules` and symlinked folders
-  are never scanned. Click **Rescan** after cloning; Shipwatch also rescans
+  in an excluded folder. `node_modules` and symlinked folders are never scanned.
+  A clone whose own folder is hidden, such as `.github-private`, is found, but
+  clones inside other hidden folders, such as `.cache/project`, are not. Click **Rescan** after cloning; Shipwatch also rescans
   every 5 minutes.
 - One of its remotes must point at github.com: `git@github.com:owner/name`,
   `https://github.com/owner/name` or `ssh://git@github.com/owner/name`. SSH host

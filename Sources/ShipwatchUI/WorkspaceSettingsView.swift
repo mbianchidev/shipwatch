@@ -80,7 +80,7 @@ struct WorkspaceSettingsView: View {
                 FormCaption(
                     workspace.root == nil
                         ? "The folder where you keep your clones, for example ~/Developer."
-                        : "Scanned up to \(WorkspaceScanner.maxDepth) levels deep. Hidden folders and node_modules are always skipped."
+                        : "Scanned up to \(WorkspaceScanner.maxDepth) levels deep. Skips node_modules and hidden folders that aren't clones."
                 )
             }
 
