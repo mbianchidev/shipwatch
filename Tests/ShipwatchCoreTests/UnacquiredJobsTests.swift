@@ -38,14 +38,19 @@ struct UnacquiredJobsTests {
     /// `annotations` and `rerun` answer the job's annotations and the rerun request.
     static func transport(
         runs: Locked<String> = Locked(runsJSON()), annotations: MockTransport.Reply = .json(unacquired),
-        rerun: MockTransport.Reply = .json("{}", status: 201)
+        rerun: MockTransport.Reply = .json("{}", status: 201), jobs: Locked<String> = Locked(jobs)
     ) -> MockTransport {
         MockTransport { request in
             switch request.url!.path {
             case "/repos/octocat/api-server/actions/runs": .json(runs.value)
-            case "/repos/octocat/api-server/actions/runs/50/jobs": .json(jobs)
-            case "/repos/octocat/api-server/check-runs/12/annotations": annotations
+            case "/repos/octocat/api-server/actions/runs/50/jobs": .json(jobs.value)
+            case "/repos/octocat/api-server/check-runs/12/annotations", "/repos/octocat/api-server/check-runs/13/annotations":
+                annotations
+            // GitHub doesn't copy annotations to the jobs a new attempt takes over.
+            case "/repos/octocat/api-server/check-runs/22/annotations", "/repos/octocat/api-server/check-runs/23/annotations":
+                .json("[]")
             case "/repos/octocat/api-server/actions/runs/50/rerun-failed-jobs": rerun
+            case let path where path.hasPrefix("/repos/octocat/api-server/actions/jobs/") && path.hasSuffix("/rerun"): rerun
             default: .json("{}", status: 500)
             }
         }
@@ -67,6 +72,68 @@ struct UnacquiredJobsTests {
         runs.value = Self.runsJSON(updated: "2026-11-14T15:38:00Z", attempt: 2)
         #expect(try await client.rerunUnacquiredJobs(Self.repo) == 1)
         #expect(Self.posts(transport).count == 2)
+    }
+
+    static func job(_ id: Int, _ name: String, _ conclusion: String, runner: Int = 0) -> String {
+        """
+        {"id":\(id),"name":"\(name)","status":"completed","conclusion":"\(conclusion)","labels":["macos-15"],"runner_id":\(runner),
+         "runner_name":"","steps":\(runner == 0 ? "[]" : #"[{"name":"Test"}]"#)}
+        """
+    }
+
+    static func jobsJSON(_ jobs: String..., total: Int? = nil) -> String {
+        #"{"total_count":\#(total ?? jobs.count),"jobs":[\#(jobs.joined(separator: ","))]}"#
+    }
+
+    static func jobRerun(_ id: Int) -> String { "/repos/octocat/api-server/actions/jobs/\(id)/rerun" }
+
+    @Test(arguments: [
+        jobsJSON(job(11, "lint", "failure", runner: 7), job(12, "mac", "cancelled")),
+        jobsJSON(job(11, "lint", "timed_out", runner: 7), job(12, "mac", "cancelled")),
+        // A failed job may be on a page Shipwatch doesn't read.
+        jobsJSON(job(12, "mac", "cancelled"), total: 101),
+    ])
+    func rerunsOnlyTheJobWithoutARunner(_ jobs: String) async throws {
+        let transport = Self.transport(jobs: Locked(jobs))
+        #expect(try await Self.client(transport).rerunUnacquiredJobs(Self.repo) == 1)
+        #expect(Self.posts(transport) == [Self.jobRerun(12)])
+    }
+
+    @Test func rerunsSeveralJobsNextToAFailedOneInTurn() async throws {
+        let runs = Locked(Self.runsJSON())
+        let lint = Self.job(11, "lint", "failure", runner: 7)
+        let jobs = Locked(Self.jobsJSON(lint, Self.job(12, "mac", "cancelled"), Self.job(13, "ios", "cancelled")))
+        let transport = Self.transport(runs: runs, jobs: jobs)
+        let client = Self.client(transport)
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 1)
+
+        // "mac" got no runner again; "ios" was taken over with a new ID and goes first.
+        runs.value = Self.runsJSON(updated: "2026-11-14T15:30:00Z", attempt: 2)
+        jobs.value = Self.jobsJSON(lint, Self.job(12, "mac", "cancelled"), Self.job(23, "ios", "cancelled"))
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 1)
+
+        runs.value = Self.runsJSON(updated: "2026-11-14T15:35:00Z", attempt: 3)
+        jobs.value = Self.jobsJSON(lint, Self.job(22, "mac", "cancelled"), Self.job(33, "ios", "success", runner: 8))
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 1)
+
+        runs.value = Self.runsJSON(updated: "2026-11-14T15:38:00Z", attempt: 4)
+        jobs.value = Self.jobsJSON(lint, Self.job(32, "mac", "success", runner: 9), Self.job(33, "ios", "success", runner: 8))
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 0)
+        #expect(Self.posts(transport) == [12, 23, 22].map(Self.jobRerun))
+    }
+
+    @Test func forgetsJobsOnceSomeoneElseStartsAnAttempt() async throws {
+        let runs = Locked(Self.runsJSON())
+        let lint = Self.job(11, "lint", "failure", runner: 7)
+        let jobs = Locked(Self.jobsJSON(lint, Self.job(12, "mac", "cancelled"), Self.job(13, "ios", "cancelled")))
+        let transport = Self.transport(runs: runs, jobs: jobs)
+        let client = Self.client(transport)
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 1)
+
+        runs.value = Self.runsJSON(updated: "2026-11-14T15:38:00Z", attempt: 3)
+        jobs.value = Self.jobsJSON(lint, Self.job(23, "ios", "cancelled"))
+        #expect(try await client.rerunUnacquiredJobs(Self.repo) == 0)
+        #expect(Self.posts(transport) == [Self.jobRerun(12)])
     }
 
     @Test func leavesCancelledRunsWithoutTheAnnotationAlone() async throws {
