@@ -324,8 +324,9 @@ stashes, forces, pushes or switches branches.
    the list to find a repository by name or path; both buttons only act on the
    ticked repositories the filter shows.
 3. Optionally add **Excluded folders** with **+**. Shipwatch doesn't scan them or
-   anything inside them. Hidden folders, `node_modules`, symlinks and app
-   bundles are always skipped.
+   anything inside them. `node_modules`, symlinks and app bundles are always
+   skipped. A hidden folder is included when it is a clone itself, such as
+   `.github-private`; clones deeper inside other hidden folders are not.
 4. Turn on **Keep default branches up to date** (default off).
 
 <p align="center">

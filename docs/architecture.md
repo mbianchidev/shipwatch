@@ -203,7 +203,9 @@ Off by default. Shipwatch only writes to disk here, and only when the user has
 picked a workspace folder and turned the switch on.
 
 - **`WorkspaceScanner`** walks the workspace up to 3 levels deep, skipping
-  excluded folders, hidden folders, `node_modules`, symlinks and packages. A
+  excluded folders, `node_modules`, symlinks and packages. Hidden folders only
+  count when they are clones themselves, such as `.github-private`; other hidden
+  folders aren't searched. A
   folder with a `.git` directory is a clone when one of its remotes in
   `.git/config` parses (`RepoRef(gitRemote:)`) to a github.com repository. A
   tracked remote wins, then `origin`. Clones of tracked repositories go to

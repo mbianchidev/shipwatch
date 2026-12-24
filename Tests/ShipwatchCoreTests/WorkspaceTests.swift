@@ -98,6 +98,22 @@ import Testing
         #expect(scan.unreadable.isEmpty)
     }
 
+    @Test func findsClonesInHiddenFoldersWithoutSearchingInsideOtherHiddenFolders() throws {
+        let root = try TempDirectory()
+        defer { root.remove() }
+        try root.fakeClone(".github-private", remotes: ["origin": "git@github.com:acme-org/.github-private.git"])
+        try root.fakeClone("acme/.github", remotes: ["origin": "git@github.com:acme-org/.github.git"])
+        try root.fakeClone(".archive", remotes: ["origin": "git@github.com:acme-org/infra.git"])
+        try root.fakeClone(".cache/infra", remotes: ["origin": "git@github.com:acme-org/infra.git"])
+        try root.write(".linked-worktree/.git", "gitdir: /elsewhere/.git/worktrees/x\n")
+
+        let scan = WorkspaceScanner(root: root.base, excluded: [root.url(".archive")]).scan(tracked: ["acme-org/.github-private"])
+
+        #expect(scan.clones.map(\.ref.fullName) == ["acme-org/.github-private"])
+        #expect(scan.untracked.map(\.ref.fullName) == ["acme-org/.github"])
+        #expect(scan.unreadable.isEmpty)
+    }
+
     @Test func rootItselfCanBeAClone() throws {
         let root = try TempDirectory()
         defer { root.remove() }
