@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds workflow runs that ended because GitHub had no hosted runner for a job, so they can be rerun.
+/// Finds workflow runs that ended because GitHub had no hosted runner for a job, so that job can be rerun.
 public enum UnacquiredJobs {
     /// Part of the annotation GitHub leaves on the job. The job itself ends `cancelled` without a runner or a step,
     /// which is also how a job cancelled by a person or by fail-fast looks.
@@ -35,5 +35,11 @@ public enum UnacquiredJobs {
             ["failure", "cancelled"].contains($0.conclusion) && $0.neverStarted
                 && RunnerKind(labels: $0.labels ?? []) != .selfHosted
         }.prefix(maxCheckedJobs))
+    }
+
+    /// Whether GitHub's "Re-run failed jobs" would only rerun `unacquired` and jobs that depend on them.
+    static func areTheOnlyFailures(_ unacquired: [WorkflowJob], among jobs: [WorkflowJob]) -> Bool {
+        let passed: Set<String?> = ["success", "skipped", "neutral"]
+        return jobs.filter { !passed.contains($0.conclusion) }.count == unacquired.count
     }
 }

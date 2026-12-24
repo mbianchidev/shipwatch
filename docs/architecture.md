@@ -135,8 +135,12 @@ else the group's flag. It is the only request that changes anything on GitHub.
 `cancelled`, not superseded, under 24 hours old, fewer than 5 attempts by
 `run_attempt`). For those, the client reads the jobs and the check run annotations
 of jobs that ended without a runner or a step, because a job cancelled by a person
-looks the same otherwise. On a match it posts `rerun-failed-jobs`, which covers
-cancelled jobs too. A settled run isn't looked at again until its `updated_at`
+looks the same otherwise. When those are the only unsuccessful jobs, it posts
+`rerun-failed-jobs`, which covers cancelled jobs too. Otherwise it reruns a single
+job (`actions/jobs/{id}/rerun`, which includes dependent jobs), so real failures
+aren't rerun. GitHub refuses a second one until that attempt ends, and carries the
+other jobs over to it with new IDs and no annotations, so `waitingJobs` remembers
+their names in memory for that attempt. A settled run isn't looked at again until its `updated_at`
 changes. Failures are kept per repository in `AppModel.rerunProblems` and retried
 after 15 minutes.
 

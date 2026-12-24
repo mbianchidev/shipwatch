@@ -50,7 +50,7 @@ warnings. No formatter is configured. Run `shellcheck` on changed scripts and
 ## Safety and implementation
 
 - Shipwatch only reads from GitHub, with one opt-in exception: rerunning the
-  failed jobs of a run no hosted runner acquired
+  jobs no hosted runner acquired, never jobs that failed for another reason
   (`GitHubClient.rerunUnacquiredJobs`), only for repositories the user turned it
   on for. Do not add other requests that change GitHub data or need write
   permissions. The only other POSTs are GraphQL queries, the OAuth device flow

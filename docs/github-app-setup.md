@@ -61,7 +61,7 @@ Only needed for
 
 | Permission | Access | Used for |
 | --- | --- | --- |
-| Actions | **Read and write** instead of Read-only | rerunning failed jobs |
+| Actions | **Read and write** instead of Read-only | rerunning jobs without a runner |
 | Checks | Read-only | the message that says no hosted runner acquired the job |
 
 Every installation has to approve them, as above. GitHub also needs your own

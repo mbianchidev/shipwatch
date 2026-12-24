@@ -264,7 +264,7 @@ The repositories shown in the list, in order.
 Off by default. When GitHub has no machine for a job in time, the job is
 cancelled after about 15 minutes with "The job was not acquired by Runner of type
 hosted even after multiple attempts". Turn on **Rerun** for a repository or a
-group, and Shipwatch reruns such runs. This is the only thing Shipwatch ever
+group, and Shipwatch reruns such jobs. This is the only thing Shipwatch ever
 changes on GitHub.
 
 - Turning it on or off for a group applies to all its repositories. You can then
@@ -275,9 +275,12 @@ changes on GitHub.
   and event among the repository's 50 most recent runs, on every branch. It only
   acts once the whole run has ended, within the last 24 hours, and only when that
   exact message is on one of its jobs, so runs you cancel yourself stay cancelled.
-- It does the same as **Re-run failed jobs** on GitHub: jobs that passed are kept,
-  but jobs of the same run that failed for another reason run again too, which
-  uses Actions minutes.
+- Only jobs that got no runner run again, plus the jobs that depend on them.
+  Jobs that passed, failed or were cancelled for another reason are left alone.
+- When other jobs of the run failed too, GitHub only allows one job rerun at a
+  time. Shipwatch then reruns the next job without a runner once the run has ended
+  again. If Shipwatch is restarted in between, it no longer recognizes the jobs
+  still waiting, and you have to rerun those yourself.
 - It stops when the run has had 5 attempts, counting the first one and reruns
   started by anyone.
 - Repositories that count [only yours](#only-mine) only rerun runs you triggered.

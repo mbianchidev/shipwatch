@@ -165,6 +165,7 @@ public struct WorkflowJob: Equatable, Sendable, Decodable {
 
     /// Also the ID of the job's check run.
     public var id: Int?
+    public var name: String?
     /// `queued`, `in_progress`, `completed`, `waiting`, `requested` or `pending`.
     public var status: String?
     public var conclusion: String?
@@ -175,10 +176,11 @@ public struct WorkflowJob: Equatable, Sendable, Decodable {
     public var steps: [Step]?
 
     public init(
-        id: Int? = nil, status: String? = "completed", conclusion: String?, labels: [String]? = nil, runnerId: Int? = nil,
-        runnerName: String? = nil, steps: [Step]? = nil
+        id: Int? = nil, name: String? = nil, status: String? = "completed", conclusion: String?, labels: [String]? = nil,
+        runnerId: Int? = nil, runnerName: String? = nil, steps: [Step]? = nil
     ) {
         self.id = id
+        self.name = name
         self.status = status
         self.conclusion = conclusion
         self.labels = labels
