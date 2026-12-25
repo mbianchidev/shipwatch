@@ -1,7 +1,8 @@
 # Releases
 
 Shipwatch is released by [`.github/workflows/release.yml`](../.github/workflows/release.yml).
-Every push to `main` publishes a new release; nobody creates tags or releases by hand.
+Every push to `main` that changes more than Markdown publishes a new release; nobody creates
+tags or releases by hand.
 
 ## How a release is made
 

@@ -135,6 +135,7 @@ covered by `ShipwatchUpdateTests` with temporary app bundles.
 
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: build,
   test, package, verify the DMG, and upload it as the `Shipwatch-macOS` artifact.
+  Changes that touch only Markdown trigger none of these workflows.
 - `.github/workflows/codeql.yml` scans the Swift code and the workflows on
   pushes and pull requests to `main`, and weekly.
 - `.github/workflows/release.yml` publishes a release on every push to `main`,
