@@ -77,5 +77,5 @@ warnings. No formatter is configured. Run `shellcheck` on changed scripts and
 - Keep the README short and move detail into `docs/`. Update the affected docs,
   and regenerate screenshots when the UI changes.
 
-Every push to `main` publishes a release, see [releases](docs/releases.md). Do
-not create tags, publish releases or edit release assets.
+Every push to `main` that changes more than Markdown publishes a release, see
+[releases](docs/releases.md). Do not create tags, publish releases or edit release assets.

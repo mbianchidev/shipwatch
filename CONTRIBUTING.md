@@ -61,5 +61,5 @@ explains the code layout. UI contributors should also read the
    Link related issues.
 5. Address review feedback and failing CI before asking for another review.
 
-Every merge to `main` publishes a new patch release automatically, see
-[releases](docs/releases.md). Do not create tags or publish releases yourself.
+Every merge to `main` that changes more than Markdown publishes a new patch
+release automatically, see [releases](docs/releases.md). Do not create tags or publish releases yourself.
