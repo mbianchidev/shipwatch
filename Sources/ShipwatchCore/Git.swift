@@ -118,67 +118,18 @@ public struct ProcessGit: GitRunning {
     }
 
     public func run(_ arguments: [String], in directory: URL, environment: [String: String], timeout: TimeInterval) throws -> GitOutput {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
-        process.environment = Self.baseEnvironment().merging(environment) { _, override in override }
-        process.standardInput = FileHandle.nullDevice
-        // Files, not pipes: no reader threads that a busy thread pool can starve, no buffer to fill, and the
-        // output is complete once git exits even if a background child (ssh, a credential helper) keeps the descriptors.
-        let output = try CaptureFile()
-        let errors = try CaptureFile()
-        process.standardOutput = output.handle
-        process.standardError = errors.handle
-
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
         do {
-            try process.run()
-        } catch {
-            throw GitError.launchFailed(error.localizedDescription)
+            let output = try Subprocess.run(
+                executable, arguments, in: directory,
+                environment: Self.baseEnvironment().merging(environment) { _, override in override }, timeout: timeout
+            )
+            return GitOutput(status: output.status, stdout: output.stdout, stderr: output.stderr)
+        } catch Subprocess.Failure.launchFailed(let detail) {
+            throw GitError.launchFailed(detail)
+        } catch Subprocess.Failure.timedOut(let seconds) {
+            throw GitError.timedOut(seconds: seconds)
+        } catch Subprocess.Failure.unreadableOutput(let detail) {
+            throw GitError.commandFailed("could not read git output: \(detail)")
         }
-
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
-            if finished.wait(timeout: .now() + 3) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                finished.wait()
-            }
-            throw GitError.timedOut(seconds: Int(timeout))
-        }
-        return GitOutput(status: process.terminationStatus, stdout: try output.contents(), stderr: try errors.contents())
-    }
-}
-
-/// An already unlinked temporary file: the open handle keeps it alive and nothing is left behind.
-private final class CaptureFile {
-    let handle: FileHandle
-
-    init() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("shipwatch-git-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw GitError.launchFailed("could not create a temporary file in \(url.deletingLastPathComponent().path)")
-        }
-        do {
-            handle = try FileHandle(forUpdating: url)
-        } catch {
-            try? FileManager.default.removeItem(at: url)
-            throw GitError.launchFailed("could not open a temporary file: \(error.localizedDescription)")
-        }
-        try? FileManager.default.removeItem(at: url)
-    }
-
-    func contents() throws -> String {
-        do {
-            try handle.seek(toOffset: 0)
-            return String(decoding: try handle.readToEnd() ?? Data(), as: UTF8.self)
-        } catch {
-            throw GitError.commandFailed("could not read git output: \(error.localizedDescription)")
-        }
-    }
-
-    deinit {
-        try? handle.close()
     }
 }

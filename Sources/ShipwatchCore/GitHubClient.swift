@@ -385,8 +385,8 @@ public actor GitHubClient {
     // MARK: Reruns
 
     /// Reruns the jobs GitHub had no hosted runner for in each recent run, and returns how many runs that were. Jobs
-    /// that failed for another reason are left alone, unless they depend on a rerun job. The only request that changes
-    /// anything on GitHub: call it only for repositories the user turned reruns on for. Needs write access to Actions
+    /// that failed for another reason are left alone, unless they depend on a rerun job. The only request of this
+    /// client that changes anything on GitHub: call it only for repositories the user turned reruns on for. Needs write access to Actions
     /// and read access to Checks.
     public func rerunUnacquiredJobs(_ ref: RepoRef, actor: String? = nil) async throws -> Int {
         let runs = try await workflowRuns(ref, actor: actor) ?? []

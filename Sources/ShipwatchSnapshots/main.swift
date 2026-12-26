@@ -136,6 +136,7 @@ func makeModel(defaults: UserDefaults, signedIn: Bool) -> AppModel {
     if let tools = repos.groups.first?.id { repos.setRerunsUnacquired(group: tools, true) }
     repos.setRerunsUnacquired(["octocat/dotfiles"], false)
     repos.setRerunsUnacquired(["octocat/api-server"], true)
+    repos.setMergesDependabot(["octocat/api-server", "octocat/website"], true)
     prefs.repos = repos
     prefs.cliFallback = true
     prefs.showSecurityAlerts = true

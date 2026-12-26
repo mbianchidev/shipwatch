@@ -49,12 +49,15 @@ warnings. No formatter is configured. Run `shellcheck` on changed scripts and
 
 ## Safety and implementation
 
-- Shipwatch only reads from GitHub, with one opt-in exception: rerunning the
-  jobs no hosted runner acquired, never jobs that failed for another reason
-  (`GitHubClient.rerunUnacquiredJobs`), only for repositories the user turned it
-  on for. Do not add other requests that change GitHub data or need write
-  permissions. The only other POSTs are GraphQL queries, the OAuth device flow
-  and token refresh.
+- Shipwatch only reads from GitHub, with two exceptions, each only for
+  repositories the user turned it on for: rerunning the jobs no hosted runner
+  acquired, never jobs that failed for another reason
+  (`GitHubClient.rerunUnacquiredJobs`), and merging green Dependabot pull requests
+  with `gh pr merge --admin` (`GitHubCLI.mergeDependabotPull`). `--admin` skips
+  reviews and required checks, so `DependabotMerge.hold` must keep failing closed.
+  Never run the merge against a real pull request as validation. Do not add other
+  requests that change GitHub data or need write permissions. The only other POSTs
+  are GraphQL queries, the OAuth device flow and token refresh.
 - Local clone sync is opt-in and fast-forward only. Never add git commands that
   commit, reset, stash, check out, rebase, force, push or delete anything, and
   keep git non-interactive. `CloneSyncerTests` use temporary repositories

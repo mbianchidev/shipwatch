@@ -129,7 +129,8 @@ Dependabot count is only right after one more refresh, which runs right away.
 After each successful refresh, `AppModel` calls
 `GitHubClient.rerunUnacquiredJobs` for the repositories
 `RepoList.rerunsUnacquired` is on for: `TrackedRepo.rerunsUnacquired` when set,
-else the group's flag. It is the only request that changes anything on GitHub.
+else the group's flag. Besides [merges](#dependabot-merges), it is the only request
+that changes anything on GitHub.
 
 `UnacquiredJobs.candidates` picks the runs worth a look (completed as `failure` or
 `cancelled`, not superseded, under 24 hours old, fewer than 5 attempts by
@@ -143,6 +144,25 @@ other jobs over to it with new IDs and no annotations, so `waitingJobs` remember
 their names in memory for that attempt. A settled run isn't looked at again until its `updated_at`
 changes. Failures are kept per repository in `AppModel.rerunProblems` and retried
 after 15 minutes.
+
+## Dependabot merges
+
+After each successful refresh, `AppModel` also goes through the repositories
+`RepoList.mergesDependabot` is on for (stored like the rerun choice) and calls
+`GitHubCLI.mergeDependabotPull` for each listed Dependabot PR whose `checks` are
+passing, one at a time. That runs two `gh` commands, with `gh`'s own login:
+
+1. `gh api graphql` reads the PR again. `DependabotMerge.hold` returns why it must
+   be left alone, if anything: `--admin` skips what GitHub would enforce, so the
+   author, commit authors and signatures, checks rollup, required checks (branch
+   protection and rulesets), review decision and mergeability are checked here.
+   An answer that can't be read is an error, never a merge.
+2. `gh pr merge --admin --match-head-commit <sha>` with the repository's
+   `viewerDefaultMergeMethod`. GitHub refuses it if the head moved in between.
+
+Failures are kept per repository in `AppModel.mergeProblems` and retried after 15
+minutes; PRs left alone are only logged. `ProcessGit` and `GitHubCLI` both run
+their tool through `Subprocess`, which has a timeout and never prompts.
 
 ## Repository list
 
@@ -285,7 +305,7 @@ re-reads it. See [GitHub App setup](github-app-setup.md).
 | What | Where |
 | --- | --- |
 | App token | login Keychain, service `dev.mbianchi.shipwatch` |
-| Tracked repos, order, groups, hidden flags, rerun choices, former names, settings, workspace folder, exclusions, sync opt-outs | `UserDefaults` (`dev.mbianchi.shipwatch`) |
+| Tracked repos, order, groups, hidden flags, rerun and merge choices, former names, settings, workspace folder, exclusions, sync opt-outs | `UserDefaults` (`dev.mbianchi.shipwatch`) |
 | `gh` token | memory only |
 | Last update result, update lock | `~/Library/Application Support/Shipwatch/` |
 | Statuses of the last refresh (`StatusCache.json`, deleted on sign-out) | `~/Library/Application Support/Shipwatch/` |

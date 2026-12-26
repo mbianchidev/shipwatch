@@ -110,7 +110,12 @@ Finder don't inherit your shell `PATH`.
 
 Note that `gh` tokens usually carry broad scopes such as `repo`, which already
 covers security alerts and job reruns. Shipwatch only issues read requests unless
-you turn job reruns on, but the GitHub App is the least-privilege option.
+you turn job reruns or Dependabot merges on, but the GitHub App is the
+least-privilege option.
+
+[Merging Dependabot pull requests](usage.md#merge-green-dependabot-pull-requests)
+always goes through `gh` and its own login, also when you sign in with the GitHub
+App, so the app needs no extra permission for it.
 
 ## Sign out
 

@@ -73,7 +73,8 @@ use the GitHub CLI option. To build from source, see
   review work, a mark shows whether the Dependabot ones pass CI, and each count
   opens the matching list.
 - **Read-only by default.** Shipwatch changes nothing on GitHub unless you turn on
-  [job reruns](docs/usage.md#rerun-jobs-without-a-runner) for a repository or group.
+  [job reruns](docs/usage.md#rerun-jobs-without-a-runner) or
+  [Dependabot merges](docs/usage.md#merge-green-dependabot-pull-requests) for a repository or group.
 - **Light on rate limits.** One GraphQL query per 10 repositories, and workflow
   run requests that come back as `304 Not Modified` when nothing changed.
 - **No server, no analytics.** Shipwatch talks to GitHub directly and keeps the
@@ -138,6 +139,8 @@ Every setting and its default is in [Usage](docs/usage.md). For problems, see
   assigned to you and the workflow runs you triggered.
 - Optional, per group or repository: rerun jobs that failed because no
   GitHub-hosted runner acquired them.
+- Optional, per group or repository: merge Dependabot pull requests once all their
+  checks are green, through the GitHub CLI with administrator bypass.
 - Optional: pull requests waiting for your review, all of them or only those
   still needing an approval, with a chip to list those repositories.
 - Sort the list by your custom order, name or last activity, and narrow it to

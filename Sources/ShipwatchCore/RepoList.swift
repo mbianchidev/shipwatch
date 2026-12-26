@@ -8,20 +8,24 @@ public struct TrackedRepo: Codable, Equatable, Sendable, Identifiable {
     public var formerRefs: [RepoRef]
     /// Rerun jobs no hosted runner acquired, or `nil` to follow the group.
     public var rerunsUnacquired: Bool?
+    /// Merge green Dependabot pull requests with administrator privileges, or `nil` to follow the group.
+    public var mergesDependabot: Bool?
 
     public init(
-        ref: RepoRef, hidden: Bool = false, group: RepoGroup.ID? = nil, formerRefs: [RepoRef] = [], rerunsUnacquired: Bool? = nil
+        ref: RepoRef, hidden: Bool = false, group: RepoGroup.ID? = nil, formerRefs: [RepoRef] = [], rerunsUnacquired: Bool? = nil,
+        mergesDependabot: Bool? = nil
     ) {
         self.ref = ref
         self.hidden = hidden
         self.group = group
         self.formerRefs = formerRefs
         self.rerunsUnacquired = rerunsUnacquired
+        self.mergesDependabot = mergesDependabot
     }
 
     public var id: String { ref.key }
 
-    enum CodingKeys: String, CodingKey { case ref, hidden, group, formerRefs, rerunsUnacquired }
+    enum CodingKeys: String, CodingKey { case ref, hidden, group, formerRefs, rerunsUnacquired, mergesDependabot }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -30,6 +34,7 @@ public struct TrackedRepo: Codable, Equatable, Sendable, Identifiable {
         group = try container.decodeIfPresent(RepoGroup.ID.self, forKey: .group)
         formerRefs = try container.decodeIfPresent([RepoRef].self, forKey: .formerRefs) ?? []
         rerunsUnacquired = try container.decodeIfPresent(Bool.self, forKey: .rerunsUnacquired)
+        mergesDependabot = try container.decodeIfPresent(Bool.self, forKey: .mergesDependabot)
     }
 }
 
@@ -41,12 +46,17 @@ public struct RepoGroup: Codable, Equatable, Sendable, Identifiable {
     public var isExpanded: Bool
     /// Rerun jobs no hosted runner acquired, in every member that doesn't say otherwise.
     public var rerunsUnacquired: Bool
+    /// Merge green Dependabot pull requests with administrator privileges, in every member that doesn't say otherwise.
+    public var mergesDependabot: Bool
 
-    public init(id: UUID = UUID(), name: String, isExpanded: Bool = false, rerunsUnacquired: Bool = false) {
+    public init(
+        id: UUID = UUID(), name: String, isExpanded: Bool = false, rerunsUnacquired: Bool = false, mergesDependabot: Bool = false
+    ) {
         self.id = id
         self.name = name
         self.isExpanded = isExpanded
         self.rerunsUnacquired = rerunsUnacquired
+        self.mergesDependabot = mergesDependabot
     }
 
     public var entryID: String { Self.entryID(id) }
@@ -60,7 +70,7 @@ public struct RepoGroup: Codable, Equatable, Sendable, Identifiable {
     /// Distinct from every `RepoRef.key`, which always contains a slash.
     public static func entryID(_ id: UUID) -> String { "group:\(id.uuidString)" }
 
-    enum CodingKeys: String, CodingKey { case id, name, isExpanded, rerunsUnacquired }
+    enum CodingKeys: String, CodingKey { case id, name, isExpanded, rerunsUnacquired, mergesDependabot }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +78,7 @@ public struct RepoGroup: Codable, Equatable, Sendable, Identifiable {
         name = try container.decode(String.self, forKey: .name)
         isExpanded = try container.decodeIfPresent(Bool.self, forKey: .isExpanded) ?? false
         rerunsUnacquired = try container.decodeIfPresent(Bool.self, forKey: .rerunsUnacquired) ?? false
+        mergesDependabot = try container.decodeIfPresent(Bool.self, forKey: .mergesDependabot) ?? false
     }
 }
 
@@ -371,32 +382,55 @@ public struct RepoList: Codable, Equatable, Sendable {
         normalize()
     }
 
-    // MARK: Reruns
+    // MARK: Opt-in changes on GitHub
 
-    /// Whether jobs no hosted runner acquired are rerun: the repository's own choice, else its group's, else off.
-    public func rerunsUnacquired(_ repo: TrackedRepo) -> Bool {
-        repo.rerunsUnacquired ?? groupReruns(repo)
+    /// Something Shipwatch only does where the user turned it on, for a repository or its whole group.
+    private struct OptIn {
+        var own: WritableKeyPath<TrackedRepo, Bool?>
+        var shared: WritableKeyPath<RepoGroup, Bool>
     }
 
-    private func groupReruns(_ repo: TrackedRepo) -> Bool {
-        repo.group.flatMap(group)?.rerunsUnacquired ?? false
+    private static var reruns: OptIn { OptIn(own: \.rerunsUnacquired, shared: \.rerunsUnacquired) }
+    private static var merges: OptIn { OptIn(own: \.mergesDependabot, shared: \.mergesDependabot) }
+
+    /// The repository's own choice, else its group's, else off.
+    private func isOn(_ optIn: OptIn, _ repo: TrackedRepo) -> Bool {
+        repo[keyPath: optIn.own] ?? groupIsOn(optIn, repo)
+    }
+
+    private func groupIsOn(_ optIn: OptIn, _ repo: TrackedRepo) -> Bool {
+        repo.group.flatMap(group)?[keyPath: optIn.shared] ?? false
     }
 
     /// A repository set to what its group says follows the group again.
-    public mutating func setRerunsUnacquired(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
+    private mutating func set(_ optIn: OptIn, _ ids: [TrackedRepo.ID], _ enabled: Bool) {
         for index in items.indices where ids.contains(items[index].id) {
-            items[index].rerunsUnacquired = enabled == groupReruns(items[index]) ? nil : enabled
+            items[index][keyPath: optIn.own] = enabled == groupIsOn(optIn, items[index]) ? nil : enabled
         }
     }
 
     /// Applies to every member, dropping their own choices.
-    public mutating func setRerunsUnacquired(group id: RepoGroup.ID, _ enabled: Bool) {
+    private mutating func set(_ optIn: OptIn, group id: RepoGroup.ID, _ enabled: Bool) {
         guard let index = groups.firstIndex(where: { $0.id == id }) else { return }
-        groups[index].rerunsUnacquired = enabled
+        groups[index][keyPath: optIn.shared] = enabled
         for index in items.indices where items[index].group == id {
-            items[index].rerunsUnacquired = nil
+            items[index][keyPath: optIn.own] = nil
         }
     }
+
+    /// Whether jobs no hosted runner acquired are rerun.
+    public func rerunsUnacquired(_ repo: TrackedRepo) -> Bool { isOn(Self.reruns, repo) }
+
+    public mutating func setRerunsUnacquired(_ ids: [TrackedRepo.ID], _ enabled: Bool) { set(Self.reruns, ids, enabled) }
+
+    public mutating func setRerunsUnacquired(group id: RepoGroup.ID, _ enabled: Bool) { set(Self.reruns, group: id, enabled) }
+
+    /// Whether green Dependabot pull requests are merged with administrator privileges.
+    public func mergesDependabot(_ repo: TrackedRepo) -> Bool { isOn(Self.merges, repo) }
+
+    public mutating func setMergesDependabot(_ ids: [TrackedRepo.ID], _ enabled: Bool) { set(Self.merges, ids, enabled) }
+
+    public mutating func setMergesDependabot(group id: RepoGroup.ID, _ enabled: Bool) { set(Self.merges, group: id, enabled) }
 
     // MARK: Layout
 
