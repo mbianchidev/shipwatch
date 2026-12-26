@@ -50,7 +50,14 @@ public enum Banner: Equatable, Sendable {
     case error(String)
 }
 
-public struct RerunProblem: Equatable, Sendable {
+/// Where the Merge column turns merging Dependabot pull requests on or off.
+public enum MergeTarget: Equatable, Sendable {
+    case repos([TrackedRepo.ID])
+    case group(RepoGroup.ID)
+}
+
+/// Why a rerun or merge check of a repository failed.
+public struct CheckProblem: Equatable, Sendable {
     public var message: String
     public var at: Date
 }
@@ -100,8 +107,10 @@ public final class AppModel {
     public var lastRefreshDuration: TimeInterval?
     public var banner: Banner?
     public var rateLimitedUntil: Date?
-    /// Why the last rerun check of a repository failed. It is tried again after `rerunRetryInterval`.
-    public private(set) var rerunProblems: [TrackedRepo.ID: RerunProblem] = [:]
+    /// Why the last rerun check of a repository failed. It is tried again after `checkRetryInterval`.
+    public private(set) var rerunProblems: [TrackedRepo.ID: CheckProblem] = [:]
+    /// Why Dependabot pull requests of a repository could not be merged. Tried again like reruns.
+    public private(set) var mergeProblems: [TrackedRepo.ID: CheckProblem] = [:]
 
     // Account
     public var authMethod: AuthMethod?
@@ -123,6 +132,8 @@ public final class AppModel {
     public var settingsTab: SettingsTab = .repositories
     public var isAddingRepositories = false
     public var groupEditor: GroupEditor?
+    /// Waiting for the user to confirm that Dependabot pull requests may be merged there.
+    public var pendingMergeOptIn: MergeTarget?
     /// Groups whose repositories Settings leaves out, apart from the menu's own expanded state.
     public var collapsedSettingsGroups: Set<RepoGroup.ID> = []
     public var launchAtLogin = false
@@ -139,7 +150,8 @@ public final class AppModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var isRerunning = false
-    private static let rerunRetryInterval: TimeInterval = 15 * 60
+    @ObservationIgnored private var isMerging = false
+    private static let checkRetryInterval: TimeInterval = 15 * 60
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var wakeObserver: (any NSObjectProtocol)?
@@ -411,6 +423,7 @@ public final class AppModel {
             let fresh = statuses
             Task { await workspace.afterRefresh(statuses: fresh) }
             Task { await rerunUnacquiredJobs() }
+            Task { await mergeDependabotPulls() }
             if let limit = batch.rateLimit, limit.remaining < 50 {
                 uiLog.notice("GitHub rate limit low: \(limit.remaining) left")
             }
@@ -490,17 +503,85 @@ public final class AppModel {
         for repo in prefs.repos.items {
             // Read again for each repository: it may have been turned off or signed out while an earlier one was checked.
             guard authMethod != nil, rerunsUnacquired(repo.id), let status = statuses[repo.id], status.problem == nil else { continue }
-            if let problem = rerunProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.rerunRetryInterval { continue }
+            if let problem = rerunProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.checkRetryInterval { continue }
             do {
                 rerun += try await authorized { try await $0.rerunUnacquiredJobs(status.ref, actor: status.onlyMine) }
                 rerunProblems[repo.id] = nil
             } catch {
                 uiLog.error("Unacquired jobs of \(status.ref.fullName, privacy: .private) could not be rerun: \(error.localizedDescription, privacy: .public)")
                 if let error = error as? GitHubError, error.affectsEveryRequest { break }
-                rerunProblems[repo.id] = RerunProblem(message: error.localizedDescription, at: Date())
+                rerunProblems[repo.id] = CheckProblem(message: error.localizedDescription, at: Date())
             }
         }
         if rerun > 0 { requestRefresh(force: true) }
+    }
+
+    // MARK: Dependabot merges
+
+    public func mergesDependabot(_ id: TrackedRepo.ID) -> Bool {
+        prefs.repos.items.first { $0.id == id }.map(prefs.repos.mergesDependabot) ?? false
+    }
+
+    public func mergesDependabot(_ target: MergeTarget) -> Bool {
+        switch target {
+        case .repos(let ids): ids.allSatisfy(mergesDependabot)
+        case .group(let id): prefs.repos.group(id)?.mergesDependabot ?? false
+        }
+    }
+
+    /// Turns merging off right away, and asks before turning it on: merges can't be undone.
+    public func toggleMergesDependabot(_ target: MergeTarget) {
+        if mergesDependabot(target) {
+            setMergesDependabot(target, false)
+        } else {
+            pendingMergeOptIn = target
+        }
+    }
+
+    /// Checks right away, also where the last merge failed, so newly granted access is picked up.
+    public func setMergesDependabot(_ target: MergeTarget, _ enabled: Bool) {
+        let ids: [TrackedRepo.ID]
+        switch target {
+        case .repos(let repos):
+            ids = repos
+            prefs.repos.setMergesDependabot(repos, enabled)
+        case .group(let group):
+            ids = prefs.repos.members(of: group).map(\.id)
+            prefs.repos.setMergesDependabot(group: group, enabled)
+        }
+        for id in ids { mergeProblems[id] = nil }
+        if enabled { requestRefresh(force: true) }
+    }
+
+    /// Merges the green Dependabot pull requests of the repositories it is on for, one at a time, then refreshes.
+    private func mergeDependabotPulls() async {
+        guard !isMerging else { return }
+        isMerging = true
+        defer { isMerging = false }
+        var merged = 0
+        for repo in prefs.repos.items {
+            if let problem = mergeProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.checkRetryInterval { continue }
+            guard mergesDependabot(repo.id), let status = statuses[repo.id], status.problem == nil, !status.isArchived else { continue }
+            var problem: CheckProblem?
+            for pull in status.dependabotPulls ?? [] where pull.checks == .passing {
+                // Read again for each pull request: it may have been turned off or signed out in the meantime.
+                guard authMethod != nil, mergesDependabot(repo.id) else { break }
+                do {
+                    switch try await cli.mergeDependabotPull(pull, in: status.ref) {
+                    case .merged:
+                        merged += 1
+                        uiLog.notice("Merged Dependabot pull request \(pull.number) of \(status.ref.fullName, privacy: .private)")
+                    case .held(let reason):
+                        uiLog.info("Dependabot pull request \(pull.number) of \(status.ref.fullName, privacy: .private) not merged: \(reason.description, privacy: .public)")
+                    }
+                } catch {
+                    uiLog.error("Dependabot pull request \(pull.number) of \(status.ref.fullName, privacy: .private) could not be merged: \(error.localizedDescription, privacy: .public)")
+                    problem = CheckProblem(message: "#\(pull.number): \(error.localizedDescription)", at: Date())
+                }
+            }
+            if mergeProblems[repo.id] != problem, mergesDependabot(repo.id) { mergeProblems[repo.id] = problem }
+        }
+        if merged > 0 { requestRefresh(force: true) }
     }
 
     // MARK: Status cache
@@ -771,6 +852,7 @@ public final class AppModel {
         installationRepoCounts = [:]
         statuses = [:]
         rerunProblems = [:]
+        mergeProblems = [:]
         lastUpdated = nil
         nextRefresh = nil
         rateLimitedUntil = nil
@@ -811,6 +893,7 @@ public final class AppModel {
         for id in ids {
             statuses[id] = nil
             rerunProblems[id] = nil
+            mergeProblems[id] = nil
             expanded.remove(id)
         }
         if !prefs.releaseNotifications.isDisjoint(with: ids) { prefs.releaseNotifications.subtract(ids) }

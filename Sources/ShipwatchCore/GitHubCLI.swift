@@ -1,10 +1,12 @@
 import Foundation
 
-/// Reads a token from the GitHub CLI (`gh auth token`) on demand. Shipwatch never writes it to disk.
+/// Runs the GitHub CLI: reads its token (`gh auth token`) on demand, which Shipwatch never writes to disk, and merges
+/// Dependabot pull requests where the user turned that on.
 public struct GitHubCLI: Sendable {
     public enum CLIError: Error, LocalizedError, Equatable {
         case notInstalled
         case notSignedIn(String)
+        case commandFailed(String)
 
         public var errorDescription: String? {
             switch self {
@@ -12,6 +14,8 @@ public struct GitHubCLI: Sendable {
                 "GitHub CLI (gh) not found. Install it with `brew install gh`."
             case .notSignedIn(let detail):
                 "GitHub CLI isn't signed in. Run `gh auth login`.\(detail.isEmpty ? "" : " (\(detail))")"
+            case .commandFailed(let message):
+                message
             }
         }
     }
@@ -19,6 +23,9 @@ public struct GitHubCLI: Sendable {
     /// Apps launched from Finder get a minimal PATH, so look in the usual install locations first.
     public static let candidatePaths = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
 
+    private static let timeout: TimeInterval = 60
+
+    /// Returns the trimmed output, or throws `CLIError.commandFailed` with gh's message.
     package typealias Runner = @Sendable (URL, [String]) throws -> String
 
     private let executable: URL?
@@ -46,35 +53,45 @@ public struct GitHubCLI: Sendable {
     }
 
     public func token() async throws -> String {
+        let token: String
+        do {
+            token = try await run(["auth", "token", "--hostname", "github.com"])
+        } catch CLIError.commandFailed(let detail) {
+            throw CLIError.notSignedIn(detail)
+        }
+        guard !token.isEmpty else { throw CLIError.notSignedIn("") }
+        return token
+    }
+
+    func run(_ arguments: [String]) async throws -> String {
         guard let executable else { throw CLIError.notInstalled }
         let runner = runner
         return try await Task.detached(priority: .utility) {
-            try runner(executable, ["auth", "token", "--hostname", "github.com"])
+            try runner(executable, arguments)
         }.value
     }
 
     private static func run(_ executable: URL, _ arguments: [String]) throws -> String {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["GH_PROMPT_DISABLED"] = "1"
+        environment["GH_NO_UPDATE_NOTIFIER"] = "1"
         environment["NO_COLOR"] = "1"
-        process.environment = environment
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardOutput = output
-        process.standardError = errors
-        process.standardInput = FileHandle.nullDevice
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        let errorData = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let token = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard process.terminationStatus == 0, !token.isEmpty else {
-            let detail = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw CLIError.notSignedIn(detail)
+        let output: Subprocess.Output
+        do {
+            output = try Subprocess.run(
+                executable, arguments, in: FileManager.default.temporaryDirectory, environment: environment, timeout: timeout
+            )
+        } catch Subprocess.Failure.launchFailed(let detail) {
+            throw CLIError.commandFailed("Could not run gh: \(detail)")
+        } catch Subprocess.Failure.timedOut(let seconds) {
+            throw CLIError.commandFailed("gh did not finish within \(seconds) s")
+        } catch Subprocess.Failure.unreadableOutput(let detail) {
+            throw CLIError.commandFailed("Could not read gh output: \(detail)")
         }
-        return token
+        guard output.status == 0 else {
+            let detail = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw CLIError.commandFailed(detail.isEmpty ? "gh exited with status \(output.status)" : detail)
+        }
+        return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

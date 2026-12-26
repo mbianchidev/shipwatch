@@ -20,7 +20,7 @@ struct RepositoriesSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Repositories shown in the menu, in this order. Drag to reorder, pick a group in the Group column, click the eye to hide or show, the bell for release notifications, the person to count only yours, and the circled arrow to rerun jobs that got no GitHub-hosted runner. Groups collapse into one row in the menu, and here with the arrow.")
+            Text("Repositories shown in the menu, in this order. Drag to reorder, pick a group in the Group column, click the eye to hide or show, the bell for release notifications, the person to count only yours, the circled arrow to rerun jobs that got no GitHub-hosted runner, and the seal to merge green Dependabot pull requests. Groups collapse into one row in the menu, and here with the arrow.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -45,6 +45,7 @@ struct RepositoriesSettingsView: View {
             AddRepositoriesSheet(model: model)
         }
         .confirmsRemoval($pendingRemoval, model: model)
+        .confirmsMerging(model)
     }
 
     @ViewBuilder
@@ -117,7 +118,8 @@ struct RepositoriesSettingsView: View {
             Text("Mine").frame(width: RepoSettingsRow.mineWidth, alignment: .leading)
             Text("Repository")
             Spacer()
-            Text("Rerun").frame(width: RerunButton.width, alignment: .leading)
+            Text("Rerun").frame(width: OptInButton.width, alignment: .leading)
+            Text("Merge").frame(width: OptInButton.width, alignment: .leading)
             Text("Group").frame(width: RepoSettingsRow.groupWidth, alignment: .leading)
             Text("Access").frame(width: RepoSettingsRow.accessWidth, alignment: .leading)
         }
@@ -209,6 +211,28 @@ struct PendingRemoval {
 }
 
 extension View {
+    /// Asks before turning on merges, which skip reviews and can't be undone.
+    fileprivate func confirmsMerging(_ model: AppModel) -> some View {
+        let place = switch model.pendingMergeOptIn {
+        case .group(let id): "every repository of “\(model.prefs.repos.group(id)?.displayName ?? "")”"
+        case .repos(let ids) where ids.count == 1:
+            "“\(model.prefs.repos.items.first { $0.id == ids[0] }?.ref.fullName ?? ids[0])”"
+        case .repos(let ids): ids.count.counted("repository", "repositories")
+        case nil: ""
+        }
+        return confirmationDialog(
+            "Merge green Dependabot pull requests in \(place)?",
+            isPresented: Binding(get: { model.pendingMergeOptIn != nil }, set: { if !$0 { model.pendingMergeOptIn = nil } }),
+            titleVisibility: .visible,
+            presenting: model.pendingMergeOptIn
+        ) { target in
+            Button("Merge Automatically") { model.setMergesDependabot(target, true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("After each refresh, Shipwatch merges the ones whose checks all pass, starting now with those already open. It runs gh pr merge --admin with your GitHub CLI login, which bypasses required reviews and other branch rules.")
+        }
+    }
+
     /// Asks before removing repositories from Shipwatch, saying that GitHub and local clones stay as they are. With a
     /// workspace, it also offers to ignore them, so "Track N Found Here" doesn't offer them again.
     func confirmsRemoval(_ pending: Binding<PendingRemoval?>, model: AppModel) -> some View {
@@ -290,6 +314,10 @@ struct GroupSettingsRow: View {
                 isOn: group.rerunsUnacquired, name: group.displayName,
                 scope: "in every repository of the group"
             ) { model.setRerunsUnacquired(group: group.id, !group.rerunsUnacquired) }
+            MergeButton(
+                isOn: group.mergesDependabot, name: group.displayName,
+                scope: "in every repository of the group"
+            ) { model.toggleMergesDependabot(.group(group.id)) }
             HStack(spacing: 10) {
                 Text(model.prefs.repos.members(of: group.id).count.counted("repository", "repositories"))
                     .foregroundStyle(.secondary)
@@ -316,6 +344,7 @@ struct GroupSettingsRow: View {
             Button(RerunButton.menuTitle(isOn: group.rerunsUnacquired)) {
                 model.setRerunsUnacquired(group: group.id, !group.rerunsUnacquired)
             }
+            Button(MergeButton.menuTitle(isOn: group.mergesDependabot)) { model.toggleMergesDependabot(.group(group.id)) }
             Divider()
             Button(isCollapsed ? "Expand" : "Collapse", action: toggle)
                 .disabled(isSearching)
@@ -348,6 +377,7 @@ struct RepoSettingsRow: View {
     let remove: () -> Void
 
     private var reruns: Bool { model.prefs.repos.rerunsUnacquired(repo) }
+    private var merges: Bool { model.prefs.repos.mergesDependabot(repo) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -381,6 +411,10 @@ struct RepoSettingsRow: View {
                 isOn: reruns, name: repo.ref.fullName, scope: "in this repository",
                 problem: reruns ? model.rerunProblems[repo.id]?.message : nil
             ) { model.setRerunsUnacquired([repo.id], !reruns) }
+            MergeButton(
+                isOn: merges, name: repo.ref.fullName, scope: "in this repository",
+                problem: merges ? model.mergeProblems[repo.id]?.message : nil
+            ) { model.toggleMergesDependabot(.repos([repo.id])) }
             groupMenu
                 .frame(width: Self.groupWidth, alignment: .leading)
             access
@@ -415,6 +449,7 @@ struct RepoSettingsRow: View {
             }
             let rerunning = ids.allSatisfy(model.rerunsUnacquired)
             Button(RerunButton.menuTitle(isOn: rerunning)) { model.setRerunsUnacquired(ids, !rerunning) }
+            Button(MergeButton.menuTitle(isOn: model.mergesDependabot(.repos(ids)))) { model.toggleMergesDependabot(.repos(ids)) }
             Divider()
             let count = ids.count
             Button(count == 1 ? "Remove from Shipwatch…" : "Remove \(count) Repositories from Shipwatch…", role: .destructive, action: remove)
@@ -527,9 +562,29 @@ struct RepoSettingsRow: View {
     }
 }
 
+/// The icon of a setting that lets Shipwatch change something on GitHub. Orange while the last check failed.
+private struct OptInButton: View {
+    static let width: CGFloat = 48
+    let symbol: String
+    let isOn: Bool
+    let hasProblem: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(hasProblem ? AnyShapeStyle(Theme.warning) : isOn ? AnyShapeStyle(Theme.link) : AnyShapeStyle(.tertiary))
+                .frame(width: 30, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: Self.width, alignment: .leading)
+    }
+}
+
 /// The arrow: reruns workflow runs in which GitHub had no hosted runner for a job.
 private struct RerunButton: View {
-    static let width: CGFloat = 48
     let isOn: Bool
     let name: String
     let scope: String
@@ -541,15 +596,10 @@ private struct RerunButton: View {
     }
 
     var body: some View {
-        Button(action: toggle) {
-            Image(systemName: problem != nil ? "exclamationmark.arrow.circlepath" : isOn ? "arrow.clockwise.circle.fill" : "arrow.clockwise.circle")
-                .font(.system(size: 13))
-                .foregroundStyle(problem != nil ? AnyShapeStyle(Theme.warning) : isOn ? AnyShapeStyle(Theme.link) : AnyShapeStyle(.tertiary))
-                .frame(width: 30, height: 22)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(width: Self.width, alignment: .leading)
+        OptInButton(
+            symbol: problem != nil ? "exclamationmark.arrow.circlepath" : isOn ? "arrow.clockwise.circle.fill" : "arrow.clockwise.circle",
+            isOn: isOn, hasProblem: problem != nil, toggle: toggle
+        )
         .help(help)
         .accessibilityLabel("Rerun jobs without a runner for \(name)")
         .accessibilityValue(problem.map { "On, last check failed: \($0)" } ?? (isOn ? "On" : "Off"))
@@ -562,6 +612,38 @@ private struct RerunButton: View {
         return isOn
             ? "Stop rerunning jobs \(scope) that GitHub had no hosted runner for"
             : "Rerun jobs \(scope) that failed because no GitHub-hosted runner acquired them"
+    }
+}
+
+/// The seal: merges green Dependabot pull requests with administrator privileges.
+private struct MergeButton: View {
+    let isOn: Bool
+    let name: String
+    let scope: String
+    var problem: String?
+    let toggle: () -> Void
+
+    static func menuTitle(isOn: Bool) -> String {
+        isOn ? "Stop Merging Dependabot PRs" : "Merge Green Dependabot PRs…"
+    }
+
+    var body: some View {
+        OptInButton(
+            symbol: problem != nil ? "xmark.seal" : isOn ? "checkmark.seal.fill" : "checkmark.seal",
+            isOn: isOn, hasProblem: problem != nil, toggle: toggle
+        )
+        .help(help)
+        .accessibilityLabel("Merge green Dependabot pull requests for \(name)")
+        .accessibilityValue(problem.map { "On, last merge failed: \($0)" } ?? (isOn ? "On" : "Off"))
+    }
+
+    private var help: String {
+        if let problem {
+            return "The last merge failed: \(problem)\nMerging needs the GitHub CLI signed in as an administrator. Click to turn it off."
+        }
+        return isOn
+            ? "Stop merging Dependabot pull requests \(scope)"
+            : "Merge Dependabot pull requests \(scope) once their CI is green, bypassing reviews as an administrator"
     }
 }
 

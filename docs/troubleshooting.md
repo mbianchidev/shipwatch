@@ -67,6 +67,26 @@ hasn't approved them. You also need write access to the repository, and GitHub
 refuses reruns while the workflow is disabled. Turn **Rerun** off and on to try
 again right away.
 
+## The Merge seal is orange
+
+`gh` refused to [merge a Dependabot pull request](usage.md#merge-green-dependabot-pull-requests)
+or couldn't run. Hover the seal for the pull request and the message. Check that
+`gh auth status` shows an account with admin access to the repository. A ruleset
+only lets administrators through when its bypass list includes them, and classic
+branch protection doesn't when "Do not allow bypassing the above settings" is on.
+Turn **Merge** off and on to try again right away.
+
+## A green Dependabot pull request isn't merged
+
+Shipwatch logs why it left one alone:
+
+```bash
+log stream --predicate 'subsystem == "dev.mbianchi.shipwatch"' --level info
+```
+
+See the [conditions](usage.md#merge-green-dependabot-pull-requests). If someone else
+pushed to its branch, comment `@dependabot recreate` to get a clean one.
+
 ## The security alerts shield shows "?"
 
 Shipwatch couldn't read at least one kind of alert and found none open in the

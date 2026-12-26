@@ -71,7 +71,8 @@ Click the sailboat and choose one:
 - **Use GitHub CLI token**: reuses `gh auth token` if the
   [GitHub CLI](https://cli.github.com) is installed and signed in. Shipwatch only
   sends read requests unless you turn on
-  [job reruns](usage.md#rerun-jobs-without-a-runner), but that token keeps whatever scopes `gh` has.
+  [job reruns](usage.md#rerun-jobs-without-a-runner) or
+  [Dependabot merges](usage.md#merge-green-dependabot-pull-requests), but that token keeps whatever scopes `gh` has.
 
 Then click **Add Repositories…** and pick what to watch. See [Usage](usage.md).
 
@@ -97,4 +98,4 @@ Settings and the Keychain token are kept.
    rm -rf ~/Library/Application\ Support/Shipwatch
    ```
 
-Shipwatch never changes anything on GitHub, so nothing needs cleaning up there.
+Shipwatch leaves nothing on GitHub that needs cleaning up.

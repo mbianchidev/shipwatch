@@ -165,7 +165,7 @@ inside the group. The arrows turn blue while the order isn't Custom.
 ## Groups
 
 <p align="center">
-  <img src="screenshots/settings-repositories.png" alt="Repositories settings with a search field, a Notify column with the bell on for two repositories, a Mine column with the person on for infra, a Rerun column with the arrow on for api-server and the Tools group, a Group column, a Tools group header row with Edit and Ungroup, and its three indented repositories between ungrouped ones" width="560">
+  <img src="screenshots/settings-repositories.png" alt="Repositories settings with a search field, a Notify column with the bell on for two repositories, a Mine column with the person on for infra, a Rerun column with the arrow on for api-server and the Tools group, a Merge column with the seal on for api-server and website, a Group column, a Tools group header row with Edit and Ungroup, and its three indented repositories between ungrouped ones" width="560">
 </p>
 
 A group shows as one row: its name, how many repositories it holds, the open
@@ -250,6 +250,9 @@ The repositories shown in the list, in order.
 - Click the circled arrow in the **Rerun** column of a repository or a group to
   [rerun jobs without a runner](#rerun-jobs-without-a-runner). The right-click
   menus have it too, for all selected repositories at once.
+- Click the seal in the **Merge** column of a repository or a group to
+  [merge green Dependabot pull requests](#merge-green-dependabot-pull-requests).
+  It is in the right-click menus too.
 - Select rows and click **-** (or press Delete), or right-click a repository and
   choose **Remove from Shipwatch…**, to stop tracking it. A right-click on a
   selected row acts on every selected repository. Shipwatch asks first; the
@@ -264,8 +267,7 @@ The repositories shown in the list, in order.
 Off by default. When GitHub has no machine for a job in time, the job is
 cancelled after about 15 minutes with "The job was not acquired by Runner of type
 hosted even after multiple attempts". Turn on **Rerun** for a repository or a
-group, and Shipwatch reruns such jobs. This is the only thing Shipwatch ever
-changes on GitHub.
+group, and Shipwatch reruns such jobs.
 
 - Turning it on or off for a group applies to all its repositories. You can then
   switch single ones; the others keep following the group, and so do
@@ -291,6 +293,46 @@ It needs write access to the repository and, with the GitHub App, the
 [rerun permissions](github-app-setup.md#job-rerun-permissions). An orange arrow
 means the last check failed; hover it for the reason. Shipwatch tries again after
 15 minutes, or right away when you turn it off and on.
+
+#### Merge green Dependabot pull requests
+
+Off by default. Turn on **Merge** for a repository or a group, and after each
+refresh Shipwatch merges its open Dependabot pull requests that are green.
+Shipwatch asks before turning it on, because merges can't be undone. This and
+[job reruns](#rerun-jobs-without-a-runner) are the only things Shipwatch ever
+changes on GitHub.
+
+It runs `gh pr merge --admin`, which merges right away as an administrator: no
+approving review is needed, and other branch rules and the merge queue are
+skipped. Because of that, Shipwatch asks GitHub again right before each merge and
+only goes ahead when:
+
+- Dependabot opened the pull request and it isn't a draft.
+- Every commit on it is Dependabot's own and signed by GitHub, so nothing anyone
+  else pushed to the branch gets in without a review.
+- At least one workflow ran, and every check and status on the head commit passed,
+  also those from outside GitHub Actions. Skipped and neutral ones count as passed.
+- Every check the base branch requires has reported.
+- Nobody requested changes, and there are no merge conflicts.
+- The head commit is still the one that was checked.
+
+Anything else is left open and looked at again after the next refresh.
+
+- It uses the merge method GitHub preselects for you in that repository. Whether
+  the branch is deleted follows the repository's own setting.
+- Each merge is checked on its own, against the base branch its CI ran on. Two
+  updates that are green apart can still break together.
+- Merges run your other workflows on the base branch, including releases.
+- Turning it on or off for a group works as for reruns: it applies to all its
+  repositories, you can then switch single ones, and repositories you add to the
+  group later follow it.
+- Repositories that count [only yours](#only-mine) only merge the ones assigned to you.
+- Up to 20 open Dependabot pull requests per repository are looked at per refresh.
+
+It needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`) to an
+account with admin access to the repository, whichever way Shipwatch itself is
+signed in. An orange seal means the last merge failed; hover it for the reason.
+Shipwatch tries again after 15 minutes, or right away when you turn it off and on.
 
 #### Renamed and transferred repositories
 

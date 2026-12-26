@@ -19,7 +19,7 @@ share access tokens or private repository data.
 
 For new features or larger design changes, open an issue describing the problem
 and the proposed approach before writing a lot of code. Shipwatch aims to stay
-tiny and, apart from opt-in job reruns, read-only, so proposals that need more
+tiny and, apart from opt-in job reruns and Dependabot merges, read-only, so proposals that need more
 write access to GitHub are unlikely to be accepted.
 
 Report vulnerabilities through the [private security process](SECURITY.md), not
@@ -45,7 +45,8 @@ explains the code layout. UI contributors should also read the
   temporary directories and synthetic fixtures, never real user data or live
   network calls.
 - Shipwatch only reads from GitHub, except for the opt-in
-  [job reruns](docs/usage.md#rerun-jobs-without-a-runner). Do not add other
+  [job reruns](docs/usage.md#rerun-jobs-without-a-runner) and
+  [Dependabot merges](docs/usage.md#merge-green-dependabot-pull-requests). Do not add other
   requests that write to GitHub or widen the GitHub App permissions.
 - Update the relevant guide in `docs/` when behavior, settings, defaults or
   setup change, and regenerate screenshots for visible UI changes. Keep the
