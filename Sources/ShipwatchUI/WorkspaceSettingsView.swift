@@ -84,9 +84,9 @@ struct WorkspaceSettingsView: View {
                 )
             }
 
-            FormRow("Keep default branches up to date:", dimmed: !switchEnabled) {
+            FormRow("Keep main up to date:", dimmed: !switchEnabled) {
                 Toggle(
-                    "Keep default branches up to date",
+                    "Keep main up to date",
                     isOn: Binding(get: { prefs.syncClones && switchEnabled }, set: { model.setSyncClones($0) })
                 )
                 .labelsHidden()
@@ -97,7 +97,7 @@ struct WorkspaceSettingsView: View {
                 } else if workspace.root == nil {
                     FormCaption("Choose a workspace folder first.")
                 } else {
-                    FormCaption("Runs after every refresh, only when GitHub has new commits.")
+                    FormCaption("Updates main, or whatever the default branch is called, without switching the branch you're on. Runs after a refresh when GitHub has new commits.")
                 }
             }
         }

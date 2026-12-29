@@ -369,7 +369,8 @@ stashes, forces, pushes or switches branches.
    anything inside them. `node_modules`, symlinks and app bundles are always
    skipped. A hidden folder is included when it is a clone itself, such as
    `.github-private`; clones deeper inside other hidden folders are not.
-4. Turn on **Keep default branches up to date** (default off).
+4. Turn on **Keep main up to date** (default off). It covers every clone ticked
+   under **Sync** and never switches the branch you're on.
 
 <p align="center">
   <img src="screenshots/settings-workspace.png" alt="Workspace settings with the workspace folder, the sync switch, two excluded folders, a clone search field, a table of local clones showing up to date, updated and skipped statuses, a line saying 3 repositories cloned here aren't tracked yet with a Track 3 Found Here button, and a line saying 2 ignored repositories aren't offered for tracking with a Show Ignored button" width="560">
@@ -441,7 +442,7 @@ in lines and percent. The collapsed row doesn't show it.
 
 - Shipwatch reads the files committed on the clone's local default branch
   (usually `main`) with `git grep`. Uncommitted changes and other branches don't
-  count, and nothing is fetched: turn on **Keep default branches up to date**,
+  count, and nothing is fetched: turn on **Keep main up to date**,
   or pull, to count what is on GitHub. With several clones of a repository, the
   first one (by path) that has the branch is counted.
 - Lines that are empty or only whitespace don't count; comments do.
