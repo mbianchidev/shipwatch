@@ -36,6 +36,11 @@ struct DashboardView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            ForEach(model.incidentWatch.incidents) { incident in
+                IncidentBanner(incident: incident) { model.actions.openURL(incident.url) }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+            }
             if let banner = model.banner {
                 BannerView(banner: banner, lastUpdated: model.lastUpdated) { model.requestRefresh(force: true) }
                     .padding(.horizontal, 12)
@@ -552,6 +557,44 @@ struct BannerView: View {
         case .error(let text):
             return text
         }
+    }
+}
+
+/// An open incident on GitHub's status page that affects Actions.
+struct IncidentBanner: View {
+    let incident: GitHubIncident
+    let open: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "bolt.horizontal.circle.fill")
+                .foregroundStyle(Theme.failing)
+                .font(.system(size: 12, weight: .semibold))
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("GitHub Actions incident")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text(incident.name)
+                    .font(.system(size: 11.5))
+                    .fixedSize(horizontal: false, vertical: true)
+                let detail = incident.detail()
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            Button("Details", action: open)
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.link)
+                .accessibilityLabel("Show the incident on GitHub's status page")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Theme.failing.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

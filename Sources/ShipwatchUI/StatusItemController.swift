@@ -10,6 +10,8 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let dot = NSView()
     private var frameObserver: (any NSObjectProtocol)?
+    private static let normalImage = Sailboat.menuBarImage()
+    private static let incidentImage = Sailboat.menuBarImage(tint: Theme.failingNS)
 
     public init(model: AppModel, popoverBehavior: NSPopover.Behavior = .transient, animatesPopover: Bool = true) {
         self.model = model
@@ -23,7 +25,7 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        button.image = Sailboat.templateImage()
+        button.image = Self.normalImage
         button.imagePosition = .imageLeading
         button.target = self
         button.action = #selector(buttonClicked(_:))
@@ -83,7 +85,10 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
         let overall = model.overall
         let signedOut = model.authMethod == nil
         let offline: Bool = if case .offline = model.banner { true } else { false }
-        button.appearsDisabled = signedOut || offline
+        let incidents = signedOut ? [] : model.incidentWatch.incidents
+        // An incident stays red while GitHub's API is unreachable: that is when it matters most.
+        button.appearsDisabled = signedOut || (offline && incidents.isEmpty)
+        button.image = incidents.isEmpty ? Self.normalImage : Self.incidentImage
 
         // Only a running workflow gets the dot; queued, failing and config/billing repos show in the list and tooltip.
         dot.isHidden = overall.running == 0 || signedOut
@@ -97,11 +102,11 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
         }
         button.title = count > 0 && !signedOut ? " \(count)" : ""
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        button.toolTip = tooltip(overall: overall, signedOut: signedOut)
+        button.toolTip = tooltip(overall: overall, signedOut: signedOut, incidents: incidents)
         layoutDot()
     }
 
-    private func tooltip(overall: OverallStatus, signedOut: Bool) -> String {
+    private func tooltip(overall: OverallStatus, signedOut: Bool, incidents: [GitHubIncident]) -> String {
         if signedOut { return "Shipwatch · not signed in" }
         var parts: [String] = []
         if overall.running > 0 { parts.append("\(overall.running) running") }
@@ -109,7 +114,8 @@ public final class StatusItemController: NSObject, NSPopoverDelegate {
         if overall.failing > 0 { parts.append("\(overall.failing) failing") }
         if overall.notStarted > 0 { parts.append("\(overall.notStarted) config/billing") }
         if overall.passing > 0 { parts.append("\(overall.passing) passing") }
-        return parts.isEmpty ? "Shipwatch" : "Shipwatch · " + parts.joined(separator: ", ")
+        let summary = parts.isEmpty ? "Shipwatch" : "Shipwatch · " + parts.joined(separator: ", ")
+        return ([summary] + incidents.map { "GitHub Actions incident: \($0.name)" }).joined(separator: "\n")
     }
 
     /// Pins the dot to the top-right corner of the sailboat.

@@ -17,6 +17,7 @@ enum Theme {
     static let settingsCard = Color(white: 0.09)
 
     static let runningNS = NSColor(red: 0.98, green: 0.80, blue: 0.10, alpha: 1)
+    static let failingNS = NSColor(red: 1.00, green: 0.27, blue: 0.23, alpha: 1)
 }
 
 /// What the CI icon shows for a repo or a run.
@@ -233,17 +234,17 @@ enum Sailboat {
         return path
     }
 
-    /// A template image for the status item, tinted by the menu bar.
-    static func templateImage(side: CGFloat = 17) -> NSImage {
+    /// The status item's image: a template the menu bar tints, or always in `tint`.
+    static func menuBarImage(tint: NSColor? = nil, side: CGFloat = 17) -> NSImage {
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.addPath(Sailboat.path(in: rect.insetBy(dx: 0.5, dy: 0.5)))
-            context.setFillColor(NSColor.black.cgColor)
+            context.setFillColor((tint ?? .black).cgColor)
             context.fillPath()
             return true
         }
-        image.isTemplate = true
-        image.accessibilityDescription = "Shipwatch"
+        image.isTemplate = tint == nil
+        image.accessibilityDescription = tint == nil ? "Shipwatch" : "Shipwatch, GitHub Actions incident"
         return image
     }
 }

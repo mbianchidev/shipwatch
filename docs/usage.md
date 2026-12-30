@@ -8,6 +8,7 @@ Shipwatch shows a sailboat in the menu bar.
 | --- | --- |
 | Sailboat only | Nothing is running; repositories may be passing, queued, failing or config/billing |
 | Yellow dot | A workflow is running in a visible repository |
+| Red sailboat | GitHub has an open [incident that affects Actions](#github-incidents) |
 
 By default the number of repositories with a running workflow shows next to the
 sailboat; repositories that only have queued workflows don't count. **Show count in menu bar** switches it to failing repositories or
@@ -16,6 +17,27 @@ turns it off. Left-click the sailboat to open the list. Right-click it for
 **Quit Shipwatch** (Cmd-Q). When a newer Shipwatch is out, a line above
 **Manage Repositories…** offers **Install**; see [Updates](updates.md).
 The same shortcuts work while the list is open.
+
+## GitHub incidents
+
+The sailboat turns red while [GitHub's status page](https://www.githubstatus.com)
+has an open incident that affects Actions, whatever its impact, so you know that
+stuck or failing workflows may not be your fault. The list then shows the
+incident's title, impact, state and start on top; **Details** opens it on the
+status page.
+
+<p align="center">
+  <img src="screenshots/popover-incident.png" alt="A red GitHub Actions incident banner above the repository list: Run start delays for Actions runners, major impact, investigating, started 52 min ago, with a Details link" width="420">
+</p>
+
+- Shipwatch checks every 2 minutes, and when you click **Refresh**. The status
+  page doesn't use your rate limit, and your token is never sent there.
+- Incidents of other GitHub services and planned maintenance don't count. An
+  incident with several services stops counting once GitHub reports Actions as
+  operational again.
+- GitHub sometimes opens an incident minutes after the trouble starts, so a
+  normal sailboat is no proof that Actions works.
+- When the status page can't be read, the last answer stays for up to 30 minutes.
 
 ## Repository rows
 
@@ -593,6 +615,7 @@ running from source with `swift run`.
 | Update state and lock, statuses of the last refresh, weekly lines of code | `~/Library/Application Support/Shipwatch` |
 | GitHub CLI token | memory only |
 
-Shipwatch sends no analytics. It only talks to `api.github.com`, `github.com`
+Shipwatch sends no analytics. It only talks to `api.github.com`, `github.com`,
+`www.githubstatus.com` (for [incidents](#github-incidents), without your token)
 and GitHub's release download hosts. With clone sync on, git also fetches from
 your clones' github.com remotes, using your own git credentials.
