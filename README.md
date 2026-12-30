@@ -152,6 +152,8 @@ Every setting and its default is in [Usage](docs/usage.md). For problems, see
 - Open issue count, linking to the issue list.
 - Open pull request count with Dependabot pull requests split out, each linking
   to its list, and whether the Dependabot ones pass, fail or still run CI.
+- The sailboat turns red while GitHub has an open
+  [incident that affects Actions](docs/usage.md#github-incidents).
 - A sailboat menu bar icon with a yellow dot while workflows run, plus the
   number of running (or failing) repositories.
 - Sign-in through a read-only GitHub App device flow, or your existing `gh` login.

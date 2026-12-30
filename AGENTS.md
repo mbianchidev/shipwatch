@@ -9,7 +9,7 @@ existing user changes.
 - `Package.swift`: SwiftPM package, macOS 14+, Swift tools 6.0, no third-party
   Swift package dependencies.
 - `Sources/ShipwatchCore`: GitHub API client, device flow, token storage, models,
-  status cache, CI evaluation, workspace scan (`Workspace.swift`), weekly line
+  status cache, CI evaluation, GitHub incidents (`GitHubStatus.swift`), workspace scan (`Workspace.swift`), weekly line
   counts (`LineCount.swift`) and clone fast-forward (`CloneSyncer.swift`, git
   via `GitRunning` in `Git.swift`). No UI.
 - `Sources/ShipwatchUI`: SwiftUI views hosted in AppKit, `AppModel`,

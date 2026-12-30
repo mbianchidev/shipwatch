@@ -107,6 +107,8 @@ public final class AppModel {
     public var lastRefreshDuration: TimeInterval?
     public var banner: Banner?
     public var rateLimitedUntil: Date?
+    /// Open incidents on GitHub's status page that affect Actions.
+    public var incidentWatch = IncidentWatch()
     /// Why the last rerun check of a repository failed. It is tried again after `checkRetryInterval`.
     public private(set) var rerunProblems: [TrackedRepo.ID: CheckProblem] = [:]
     /// Why Dependabot pull requests of a repository could not be merged. Tried again like reruns.
@@ -152,6 +154,10 @@ public final class AppModel {
     @ObservationIgnored private var isRerunning = false
     @ObservationIgnored private var isMerging = false
     private static let checkRetryInterval: TimeInterval = 15 * 60
+    private static let incidentCheckInterval: TimeInterval = 2 * 60
+    @ObservationIgnored private let statusPage: GitHubStatusClient
+    @ObservationIgnored private var incidentTask: Task<Void, Never>?
+    @ObservationIgnored private var isCheckingIncidents = false
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var wakeObserver: (any NSObjectProtocol)?
@@ -174,6 +180,7 @@ public final class AppModel {
         self.bundled = bundled
         self.cli = cli
         self.transport = transport
+        statusPage = GitHubStatusClient(transport: transport)
         let vault = TokenVault(store: store, cli: cli, cliEnabled: prefs.cliFallback)
         self.vault = vault
         client = GitHubClient(transport: transport) { try await vault.accessToken() }
@@ -294,6 +301,7 @@ public final class AppModel {
         launchAtLogin = LoginItem.isEnabled
         observeWake()
         notifier.start()
+        watchIncidents()
         Task { await workspace.rescan() }
         Task {
             await vault.setDeviceFlow(makeDeviceFlow())
@@ -361,6 +369,7 @@ public final class AppModel {
 
     public func requestRefresh(force: Bool = false) {
         Task { await refresh(force: force) }
+        if force { Task { await checkIncidents() } }
     }
 
     /// Concurrent calls share the running refresh. `force` queues one more pass so new settings are picked up.
@@ -582,6 +591,35 @@ public final class AppModel {
             if mergeProblems[repo.id] != problem, mergesDependabot(repo.id) { mergeProblems[repo.id] = problem }
         }
         if merged > 0 { requestRefresh(force: true) }
+    }
+
+    // MARK: GitHub incidents
+
+    /// Runs apart from the refresh, which stops while GitHub is rate limiting and can be up to 15 minutes apart.
+    private func watchIncidents() {
+        incidentTask?.cancel()
+        incidentTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.checkIncidents()
+                try? await Task.sleep(for: .seconds(Self.incidentCheckInterval))
+            }
+        }
+    }
+
+    private func checkIncidents() async {
+        guard !isCheckingIncidents else { return }
+        isCheckingIncidents = true
+        defer { isCheckingIncidents = false }
+        do {
+            let found = try await statusPage.actionsIncidents()
+            if found.map(\.id) != incidentWatch.incidents.map(\.id) {
+                uiLog.notice("Open GitHub incidents affecting Actions: \(found.count)")
+            }
+            incidentWatch.succeeded(found)
+        } catch {
+            uiLog.error("GitHub's status page could not be checked: \(error.localizedDescription, privacy: .public)")
+            incidentWatch.failed()
+        }
     }
 
     // MARK: Status cache

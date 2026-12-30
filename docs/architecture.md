@@ -40,7 +40,8 @@ window is most of the time. VoiceOver still gets a standard switch or checkbox.
 The dot is yellow while any visible repo has a running workflow, and hidden
 otherwise; queued, failing and config/billing repos show only in the list and
 the tooltip. The number of running repos (default) or failing repos is shown
-next to the icon, or none (Settings > General).
+next to the icon, or none (Settings > General). The sailboat itself is red while
+[GitHub has an Actions incident](#github-incidents).
 
 ## Data flow
 
@@ -123,6 +124,18 @@ when they differ, `AppModel` points the tracked entry at the new name
 and records the old name in `formerRefs`. Search doesn't follow renames, so the
 Dependabot count is only right after one more refresh, which runs right away.
 `WorkspaceScanner` resolves remotes that still use a former name to the current one.
+
+## GitHub incidents
+
+`AppModel.watchIncidents` asks `GitHubStatusClient.actionsIncidents` every
+2 minutes, and on every forced refresh. It runs apart from the refresh, which
+pauses while rate limited and fails when GitHub's API is down. It reads the public
+`https://www.githubstatus.com/api/v2/summary.json` without a token. An unresolved
+incident counts when it lists the `Actions` component as anything but
+`operational` or `under_maintenance`; when it lists no components yet, its title
+has to name Actions. If Actions is down without such an incident, one is made up
+from the component's status. `IncidentWatch` keeps the last answer through failed
+checks for up to 30 minutes, and failures are logged.
 
 ## Reruns
 

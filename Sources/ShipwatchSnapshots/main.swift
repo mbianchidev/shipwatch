@@ -451,6 +451,13 @@ MainActor.assumeIsolated {
         try render(popover(jobs, dark: true), dark: true, name: "popover-jobs", into: output)
         jobs.filter = nil
 
+        let incident = makeModel(defaults: defaults, signedIn: true)
+        incident.incidentWatch.succeeded([GitHubIncident(
+            id: "mock", name: "Run start delays for Actions runners", impact: "major", status: "investigating",
+            startedAt: ago(52 * minute), url: GitHubStatusClient.pageURL
+        )])
+        try render(popover(incident, dark: true), dark: true, name: "popover-incident", into: output)
+
         let signedOut = makeModel(defaults: defaults, signedIn: false)
         try render(popover(signedOut, dark: true), dark: true, name: "onboarding", into: output)
     } catch {
