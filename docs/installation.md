@@ -21,6 +21,10 @@ in step with the installed version. Remove it with
 `brew uninstall --cask synctune-io/tap/shipwatch` after steps 1 and 2 of
 [Uninstall](#uninstall).
 
+Installed it from `mbianchidev/tap`? That tap is closing.
+[Move to the new one](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew stops updating the app.
+
 ## Download
 
 From the [latest release](https://github.com/mbianchidev/shipwatch/releases/latest),
