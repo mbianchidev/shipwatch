@@ -153,6 +153,7 @@ func makeModel(defaults: UserDefaults, signedIn: Bool) -> AppModel {
         transport: OfflineTransport(),
         git: OfflineGit(),
         statusCache: nil,
+        mergeStore: nil,
         lineCountCache: nil,
         notifier: ReleaseNotifier(previewing: signedIn ? .allowed : .notDetermined)
     )
@@ -174,6 +175,9 @@ func makeModel(defaults: UserDefaults, signedIn: Bool) -> AppModel {
         ]),
     ]
     model.installationRepoCounts = [1: 6, 2: 14]
+    model.mergeLog = DependabotMergeLog(entries: (1...14).map {
+        .init(repo: ref($0 % 3 == 0 ? "octocat/website" : "octocat/api-server"), number: 100 + $0, mergedAt: ago(Double(15 - $0) * day))
+    })
     model.statuses = Dictionary(uniqueKeysWithValues: statuses.map { ($0.ref.key, $0) })
     model.statuses["octocat/website"]?.reviewRequests = 1
     model.statuses["octocat/cli-tool"]?.reviewRequests = 2

@@ -177,6 +177,11 @@ Failures are kept per repository in `AppModel.mergeProblems` and retried after 1
 minutes; PRs left alone are only logged. `ProcessGit` and `GitHubCLI` both run
 their tool through `Subprocess`, which has a timeout and never prompts.
 
+Each merge is added to `DependabotMergeLog` (repository, number, date), which the
+Repositories tab counts. `DependabotMergeStore` saves it right away and never
+overwrites a file it can't read, because GitHub lists these merges as the user's
+and the log can't be rebuilt.
+
 ## Repository list
 
 `RepoList` (in `ShipwatchCore`) holds the tracked repositories in custom order
@@ -322,6 +327,7 @@ re-reads it. See [GitHub App setup](github-app-setup.md).
 | `gh` token | memory only |
 | Last update result, update lock | `~/Library/Application Support/Shipwatch/` |
 | Statuses of the last refresh (`StatusCache.json`, deleted on sign-out) | `~/Library/Application Support/Shipwatch/` |
+| Dependabot pull requests Shipwatch merged (`DependabotMerges.json`, kept on sign-out) | `~/Library/Application Support/Shipwatch/` |
 | This week's and last week's line counts per repository (`LineCounts.json`) | `~/Library/Application Support/Shipwatch/` |
 
 ## Logs

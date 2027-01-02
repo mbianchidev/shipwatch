@@ -350,6 +350,10 @@ Anything else is left open and looked at again after the next refresh.
   group later follow it.
 - Repositories that count [only yours](#only-mine) only merge the ones assigned to you.
 - Up to 20 open Dependabot pull requests per repository are looked at per refresh.
+- The bottom of this tab shows how many pull requests Shipwatch has merged; hover
+  it for the date of the first one, or a repository's seal for its own count. It
+  starts with the version that added it and leaves out merges made by you or other
+  tools. Removed repositories stay in the total, and signing out keeps it.
 
 It needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`) to an
 account with admin access to the repository, whichever way Shipwatch itself is
@@ -612,7 +616,7 @@ running from source with `swift run`.
 | --- | --- |
 | GitHub App token | login Keychain, service `dev.mbianchi.shipwatch` |
 | Repositories, groups and settings, including the list order, workspace folder, exclusions and ignored repositories | `UserDefaults` domain `dev.mbianchi.shipwatch` |
-| Update state and lock, statuses of the last refresh, weekly lines of code | `~/Library/Application Support/Shipwatch` |
+| Update state and lock, statuses of the last refresh, weekly lines of code, Dependabot pull requests merged by Shipwatch | `~/Library/Application Support/Shipwatch` |
 | GitHub CLI token | memory only |
 
 Shipwatch sends no analytics. It only talks to `api.github.com`, `github.com`,
