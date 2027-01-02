@@ -141,8 +141,8 @@ checks for up to 30 minutes, and failures are logged.
 
 After each successful refresh, `AppModel` calls
 `GitHubClient.rerunUnacquiredJobs` for the repositories
-`RepoList.rerunsUnacquired` is on for: `TrackedRepo.rerunsUnacquired` when set,
-else the group's flag. Besides [merges](#dependabot-merges), it is the only request
+`RepoAutomation.reruns` is on for: `TrackedRepo.rerunsUnacquired` when set,
+else the group's flag (`RepoList.isOn`). Besides [merges](#dependabot-merges), it is the only request
 that changes anything on GitHub.
 
 `UnacquiredJobs.candidates` picks the runs worth a look (completed as `failure` or
@@ -161,7 +161,7 @@ after 15 minutes.
 ## Dependabot merges
 
 After each successful refresh, `AppModel` also goes through the repositories
-`RepoList.mergesDependabot` is on for (stored like the rerun choice) and calls
+`RepoAutomation.merges` is on for (stored like the rerun choice) and calls
 `GitHubCLI.mergeDependabotPull` for each listed Dependabot PR whose `checks` are
 passing, one at a time. That runs two `gh` commands, with `gh`'s own login:
 
@@ -178,7 +178,7 @@ minutes; PRs left alone are only logged. `ProcessGit` and `GitHubCLI` both run
 their tool through `Subprocess`, which has a timeout and never prompts.
 
 Each merge is added to `DependabotMergeLog` (repository, number, date), which the
-Repositories tab counts. `DependabotMergeStore` saves it right away and never
+Automations tab counts. `DependabotMergeStore` saves it right away and never
 overwrites a file it can't read, because GitHub lists these merges as the user's
 and the log can't be rebuilt.
 
@@ -265,6 +265,10 @@ picked a workspace folder and turned the switch on.
      otherwise `git update-ref` with the old value, so it fails if the branch
      moved in the meantime.
   It never commits, resets, stashes, checks out, forces or pushes.
+- **`CloneSyncer.prune`** runs `git fetch --prune --no-prune-tags <remote>` where
+  `RepoAutomation.prunes` is on. Pruning deletes whatever the remote's refspecs
+  write to, so it first refuses clones with a refspec outside
+  `refs/remotes/<remote>/`, such as mirrors.
 - **`GitRunning`** abstracts running git; `ProcessGit` finds Homebrew's git or,
   only when the Command Line Tools are installed, `/usr/bin/git` (otherwise that
   stub would pop up an install dialog). Every command runs with
@@ -285,7 +289,8 @@ picked a workspace folder and turned the switch on.
   than 5 minutes or the tracked repositories changed, then syncs the clones that
   aren't opted out. Clones that were up to date or updated at the same head are
   skipped; failures wait 15 minutes. Passes run one at a time, clones in a pass
-  sequentially, off the main actor. **Sync Now** and the row menu force a pass.
+  sequentially, off the main actor. Prunes run as passes of their own after the sync,
+  once an hour per clone. **Sync Now** and the row menu force a pass.
 - **`LineCountModel`** (UI, owned by `WorkspaceModel`) runs after that sync, so it
   counts the fast-forwarded branch. A tracked repository with a clone is counted
   when it has no count yet (its baseline) or its latest one is from an earlier
@@ -328,7 +333,7 @@ re-reads it. See [GitHub App setup](github-app-setup.md).
 | What | Where |
 | --- | --- |
 | App token | login Keychain, service `dev.mbianchi.shipwatch` |
-| Tracked repos, order, groups, hidden flags, rerun and merge choices, former names, settings, workspace folder, exclusions, sync opt-outs | `UserDefaults` (`dev.mbianchi.shipwatch`) |
+| Tracked repos, order, groups, hidden flags, rerun, merge and prune choices, former names, settings, workspace folder, exclusions, sync opt-outs | `UserDefaults` (`dev.mbianchi.shipwatch`) |
 | `gh` token | memory only |
 | Last update result, update lock | `~/Library/Application Support/Shipwatch/` |
 | Statuses of the last refresh (`StatusCache.json`, deleted on sign-out) | `~/Library/Application Support/Shipwatch/` |

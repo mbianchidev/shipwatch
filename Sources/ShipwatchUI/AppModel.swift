@@ -7,13 +7,14 @@ import os
 let uiLog = Logger(subsystem: "dev.mbianchi.shipwatch", category: "ui")
 
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case repositories, workspace, general, account
+    case repositories, automations, workspace, general, account
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .repositories: "Repositories"
+        case .automations: "Automations"
         case .workspace: "Workspace"
         case .general: "General"
         case .account: "Account"
@@ -23,6 +24,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     var symbol: String {
         switch self {
         case .repositories: "list.bullet"
+        case .automations: "bolt"
         case .workspace: "folder"
         case .general: "slider.horizontal.3"
         case .account: "person.crop.circle"
@@ -48,12 +50,6 @@ public enum Banner: Equatable, Sendable {
     case rateLimited(until: Date)
     case offline(String)
     case error(String)
-}
-
-/// Where the Merge column turns merging Dependabot pull requests on or off.
-public enum MergeTarget: Equatable, Sendable {
-    case repos([TrackedRepo.ID])
-    case group(RepoGroup.ID)
 }
 
 /// Why a rerun or merge check of a repository failed.
@@ -138,8 +134,8 @@ public final class AppModel {
     public var settingsTab: SettingsTab = .repositories
     public var isAddingRepositories = false
     public var groupEditor: GroupEditor?
-    /// Waiting for the user to confirm that Dependabot pull requests may be merged there.
-    public var pendingMergeOptIn: MergeTarget?
+    /// Waiting for the user to confirm a change that merges pull requests or replaces single choices.
+    public var pendingAutomation: PendingAutomation?
     /// Groups whose repositories Settings leaves out, apart from the menu's own expanded state.
     public var collapsedSettingsGroups: Set<RepoGroup.ID> = []
     public var launchAtLogin = false
@@ -497,24 +493,14 @@ public final class AppModel {
 
     // MARK: Reruns
 
-    public func rerunsUnacquired(_ id: TrackedRepo.ID) -> Bool {
-        prefs.repos.items.first { $0.id == id }.map(prefs.repos.rerunsUnacquired) ?? false
-    }
-
-    public func setRerunsUnacquired(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
-        prefs.repos.setRerunsUnacquired(ids, enabled)
-        rerunSettingChanged(ids, enabled)
-    }
-
-    public func setRerunsUnacquired(group: RepoGroup.ID, _ enabled: Bool) {
-        prefs.repos.setRerunsUnacquired(group: group, enabled)
-        rerunSettingChanged(prefs.repos.members(of: group).map(\.id), enabled)
-    }
-
-    /// Checks right away, also where the last check failed, so newly granted access is picked up.
-    private func rerunSettingChanged(_ ids: [TrackedRepo.ID], _ enabled: Bool) {
-        for id in ids { rerunProblems[id] = nil }
-        if enabled { requestRefresh(force: true) }
+    func forgetProblems(_ automation: RepoAutomation, _ ids: [TrackedRepo.ID]) {
+        for id in ids {
+            switch automation {
+            case .reruns: rerunProblems[id] = nil
+            case .merges: mergeProblems[id] = nil
+            case .prunes: break
+            }
+        }
     }
 
     /// Reruns jobs no hosted runner acquired in the repositories it is on for, then refreshes to show them queued.
@@ -525,7 +511,7 @@ public final class AppModel {
         var rerun = 0
         for repo in prefs.repos.items {
             // Read again for each repository: it may have been turned off or signed out while an earlier one was checked.
-            guard authMethod != nil, rerunsUnacquired(repo.id), let status = statuses[repo.id], status.problem == nil else { continue }
+            guard authMethod != nil, prefs.repos.isOn(.reruns, repo.id), let status = statuses[repo.id], status.problem == nil else { continue }
             if let problem = rerunProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.checkRetryInterval { continue }
             do {
                 rerun += try await authorized { try await $0.rerunUnacquiredJobs(status.ref, actor: status.onlyMine) }
@@ -541,41 +527,6 @@ public final class AppModel {
 
     // MARK: Dependabot merges
 
-    public func mergesDependabot(_ id: TrackedRepo.ID) -> Bool {
-        prefs.repos.items.first { $0.id == id }.map(prefs.repos.mergesDependabot) ?? false
-    }
-
-    public func mergesDependabot(_ target: MergeTarget) -> Bool {
-        switch target {
-        case .repos(let ids): ids.allSatisfy(mergesDependabot)
-        case .group(let id): prefs.repos.group(id)?.mergesDependabot ?? false
-        }
-    }
-
-    /// Turns merging off right away, and asks before turning it on: merges can't be undone.
-    public func toggleMergesDependabot(_ target: MergeTarget) {
-        if mergesDependabot(target) {
-            setMergesDependabot(target, false)
-        } else {
-            pendingMergeOptIn = target
-        }
-    }
-
-    /// Checks right away, also where the last merge failed, so newly granted access is picked up.
-    public func setMergesDependabot(_ target: MergeTarget, _ enabled: Bool) {
-        let ids: [TrackedRepo.ID]
-        switch target {
-        case .repos(let repos):
-            ids = repos
-            prefs.repos.setMergesDependabot(repos, enabled)
-        case .group(let group):
-            ids = prefs.repos.members(of: group).map(\.id)
-            prefs.repos.setMergesDependabot(group: group, enabled)
-        }
-        for id in ids { mergeProblems[id] = nil }
-        if enabled { requestRefresh(force: true) }
-    }
-
     /// Merges the green Dependabot pull requests of the repositories it is on for, one at a time, then refreshes.
     private func mergeDependabotPulls() async {
         guard !isMerging else { return }
@@ -584,11 +535,11 @@ public final class AppModel {
         var merged = 0
         for repo in prefs.repos.items {
             if let problem = mergeProblems[repo.id], Date().timeIntervalSince(problem.at) < Self.checkRetryInterval { continue }
-            guard mergesDependabot(repo.id), let status = statuses[repo.id], status.problem == nil, !status.isArchived else { continue }
+            guard prefs.repos.isOn(.merges, repo.id), let status = statuses[repo.id], status.problem == nil, !status.isArchived else { continue }
             var problem: CheckProblem?
             for pull in status.dependabotPulls ?? [] where pull.checks == .passing {
                 // Read again for each pull request: it may have been turned off or signed out in the meantime.
-                guard authMethod != nil, mergesDependabot(repo.id) else { break }
+                guard authMethod != nil, prefs.repos.isOn(.merges, repo.id) else { break }
                 do {
                     switch try await cli.mergeDependabotPull(pull, in: status.ref) {
                     case .merged:
@@ -604,7 +555,7 @@ public final class AppModel {
                     problem = CheckProblem(message: "#\(pull.number): \(error.localizedDescription)", at: Date())
                 }
             }
-            if mergeProblems[repo.id] != problem, mergesDependabot(repo.id) { mergeProblems[repo.id] = problem }
+            if mergeProblems[repo.id] != problem, prefs.repos.isOn(.merges, repo.id) { mergeProblems[repo.id] = problem }
         }
         if merged > 0 { requestRefresh(force: true) }
     }

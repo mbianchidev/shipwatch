@@ -60,7 +60,8 @@ warnings. No formatter is configured. Run `shellcheck` on changed scripts and
   are GraphQL queries, the OAuth device flow and token refresh.
 - Local clone sync is opt-in and fast-forward only. Never add git commands that
   commit, reset, stash, check out, rebase, force, push or delete anything, and
-  keep git non-interactive. `CloneSyncerTests` use temporary repositories
+  keep git non-interactive. The one exception is the opt-in `CloneSyncer.prune`,
+  which may only delete refs under `refs/remotes/<remote>/`. `CloneSyncerTests` use temporary repositories
   (`GitFixture`, `IsolatedGit` ignores your global git config); snapshots use
   `OfflineGit`. Never point tests or snapshots at real clones.
 - Tests and snapshots use synthetic data (`octocat`, `acme-org`) and mocked

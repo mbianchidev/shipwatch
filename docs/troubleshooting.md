@@ -58,7 +58,7 @@ limit was reached (fix it under **Settings > Billing and plans** on GitHub), or
 which part of the workflow file is invalid. Re-run or push again afterwards;
 Shipwatch picks up the new run on the next refresh.
 
-## The Rerun arrow is orange
+## The Rerun box is orange
 
 Shipwatch couldn't check for or [rerun](usage.md#rerun-jobs-without-a-runner) jobs
 that got no runner. Hover the arrow for GitHub's message. "Resource not accessible
@@ -68,7 +68,7 @@ hasn't approved them. You also need write access to the repository, and GitHub
 refuses reruns while the workflow is disabled. Turn **Rerun** off and on to try
 again right away.
 
-## The Merge seal is orange
+## The Merge box is orange
 
 `gh` refused to [merge a Dependabot pull request](usage.md#merge-green-dependabot-pull-requests)
 or couldn't run. Hover the seal for the pull request and the message. Check that
@@ -76,6 +76,13 @@ or couldn't run. Hover the seal for the pull request and the message. Check that
 only lets administrators through when its bypass list includes them, and classic
 branch protection doesn't when "Do not allow bypassing the above settings" is on.
 Turn **Merge** off and on to try again right away.
+
+## The Prune box is orange
+
+`git fetch --prune` failed in a clone; hover the box for git's message. When it
+says the remote fetches into your own branches or tags, the clone is a mirror or
+has a custom `remote.<name>.fetch`, and Shipwatch won't prune it. Other failures,
+such as no network or a key that needs a passphrase, are retried after 15 minutes.
 
 ## A green Dependabot pull request isn't merged
 

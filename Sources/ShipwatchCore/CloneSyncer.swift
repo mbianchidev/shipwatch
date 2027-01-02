@@ -23,10 +23,19 @@ public enum CloneSyncOutcome: Equatable, Sendable {
     case failed(String)
 }
 
+public enum ClonePruneOutcome: Equatable, Sendable {
+    /// The remote branches that were forgotten, such as `feat/login`.
+    case pruned([String])
+    case failed(String)
+}
+
 /// Fast-forwards the local default branch of a clone to the remote one. Never creates commits, resets, stashes,
-/// forces or switches branches: anything that isn't a clean fast-forward is skipped with a reason.
+/// forces or switches branches: anything that isn't a clean fast-forward is skipped with a reason. `prune` only
+/// removes remote-tracking branches.
 public struct CloneSyncer: Sendable {
     public static let fetchTimeout: TimeInterval = 120
+    /// Longer: a prune fetches every branch, not only the default one.
+    public static let pruneTimeout: TimeInterval = 300
     /// Keeps background git from starting maintenance in the user's repositories.
     static let quietConfig = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"]
     static let reflogAction = "shipwatch fast-forward"
@@ -109,6 +118,48 @@ public struct CloneSyncer: Sendable {
             try git.checked(["update-ref", "-m", "\(Self.reflogAction) to \(clone.remote)/\(branch)", localRef, target, local], in: directory)
         }
         return .updated(commits: commits)
+    }
+
+    /// `git fetch --prune`: fetches the remote and drops the remote-tracking branches whose branch is gone from it.
+    /// Local branches, tags and files stay. Clones set up to fetch into anything else are refused, because there
+    /// pruning would delete the user's own branches or tags.
+    public func prune(_ clone: LocalClone) -> ClonePruneOutcome {
+        guard Self.isSafeName(clone.remote) else { return .failed("unexpected remote name") }
+        do {
+            let namespace = "refs/remotes/\(clone.remote)/"
+            let configured = try git.run(["config", "--get-all", "remote.\(clone.remote).fetch"], in: clone.path)
+            guard configured.succeeded else { return .failed("\(clone.remote) has no branches set up to fetch") }
+            guard Self.fetchesOnly(into: namespace, refspecs: configured.stdout) else {
+                return .failed("\(clone.remote) fetches into your own branches or tags, so pruning could delete them")
+            }
+            let before = try branches(under: namespace, in: clone.path)
+            try git.checked(
+                Self.quietConfig + [
+                    "fetch", "--prune", "--no-prune-tags", "--quiet", "--no-write-fetch-head", "--recurse-submodules=no", clone.remote,
+                ],
+                in: clone.path,
+                environment: try sshEnvironment(in: clone.path),
+                timeout: Self.pruneTimeout
+            )
+            return .pruned(before.subtracting(try branches(under: namespace, in: clone.path)).sorted())
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Whether every refspec writes inside `namespace`. Negative ones (`^refs/heads/x`) write nothing.
+    static func fetchesOnly(into namespace: String, refspecs: String) -> Bool {
+        refspecs.split(whereSeparator: \.isNewline).allSatisfy { refspec in
+            if refspec.hasPrefix("^") { return true }
+            let sides = refspec.split(separator: ":", maxSplits: 1)
+            return sides.count < 2 || sides[1].hasPrefix(namespace)
+        }
+    }
+
+    private func branches(under namespace: String, in directory: URL) throws -> Set<String> {
+        let refs = try git.checked(["for-each-ref", "--format=%(refname)", namespace], in: directory)
+        let names = refs.stdout.split(whereSeparator: \.isNewline).map { String($0.dropFirst(namespace.count)) }
+        return Set(names).subtracting(["HEAD"])
     }
 
     private func resolve(_ ref: String, in directory: URL) throws -> String? {

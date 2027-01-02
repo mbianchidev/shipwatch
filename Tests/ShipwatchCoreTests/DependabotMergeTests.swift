@@ -105,7 +105,7 @@ struct MergeSettingTests {
     static let beta = RepoRef(owner: "octocat", name: "beta")
 
     private func merges(_ list: RepoList) -> [String: Bool] {
-        Dictionary(uniqueKeysWithValues: list.items.map { ($0.ref.name, list.mergesDependabot($0)) })
+        Dictionary(uniqueKeysWithValues: list.items.map { ($0.ref.name, list.isOn(.merges, $0)) })
     }
 
     @Test func isOffInSavedLists() throws {
@@ -120,10 +120,10 @@ struct MergeSettingTests {
     @Test func followsTheGroupAndStaysApartFromReruns() throws {
         var list = RepoList([TrackedRepo(ref: Self.alpha), TrackedRepo(ref: Self.beta)])
         let group = list.addGroup(named: "Tools", members: [Self.alpha.key, Self.beta.key])
-        list.setMergesDependabot(group: group, true)
-        list.setMergesDependabot([Self.beta.key], false)
+        list.set(.merges, group: group, true)
+        list.set(.merges, [Self.beta.key], false)
         #expect(merges(list) == ["alpha": true, "beta": false])
-        #expect(list.items.allSatisfy { !list.rerunsUnacquired($0) })
+        #expect(list.items.allSatisfy { !list.isOn(.reruns, $0) })
         #expect(try JSONDecoder().decode(RepoList.self, from: JSONEncoder().encode(list)) == list)
     }
 }

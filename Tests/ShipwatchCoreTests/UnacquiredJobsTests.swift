@@ -193,7 +193,7 @@ struct RerunSettingTests {
     static let beta = RepoRef(owner: "octocat", name: "beta")
 
     private func reruns(_ list: RepoList) -> [String: Bool] {
-        Dictionary(uniqueKeysWithValues: list.items.map { ($0.ref.name, list.rerunsUnacquired($0)) })
+        Dictionary(uniqueKeysWithValues: list.items.map { ($0.ref.name, list.isOn(.reruns, $0)) })
     }
 
     @Test func isOffByDefaultAlsoInSavedLists() throws {
@@ -207,14 +207,14 @@ struct RerunSettingTests {
     @Test func repositoriesFollowTheirGroupUntilSetThemselves() throws {
         var list = RepoList([TrackedRepo(ref: Self.alpha), TrackedRepo(ref: Self.beta)])
         let group = list.addGroup(named: "Tools", members: [Self.alpha.key, Self.beta.key])
-        list.setRerunsUnacquired(group: group, true)
+        list.set(.reruns, group: group, true)
         #expect(reruns(list) == ["alpha": true, "beta": true])
 
-        list.setRerunsUnacquired([Self.beta.key], false)
+        list.set(.reruns, [Self.beta.key], false)
         #expect(reruns(list) == ["alpha": true, "beta": false])
         #expect(try JSONDecoder().decode(RepoList.self, from: JSONEncoder().encode(list)) == list)
 
-        list.setRerunsUnacquired(group: group, true)
+        list.set(.reruns, group: group, true)
         #expect(reruns(list) == ["alpha": true, "beta": true])
 
         list.removeGroup(group)
@@ -223,7 +223,7 @@ struct RerunSettingTests {
 
     @Test func ownChoiceSurvivesJoiningAGroup() {
         var list = RepoList([TrackedRepo(ref: Self.alpha), TrackedRepo(ref: Self.beta)])
-        list.setRerunsUnacquired([Self.alpha.key], true)
+        list.set(.reruns, [Self.alpha.key], true)
         list.addGroup(named: "Tools", members: [Self.alpha.key, Self.beta.key])
         #expect(reruns(list) == ["alpha": true, "beta": false])
     }

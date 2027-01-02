@@ -17,6 +17,7 @@ public struct SettingsView: View {
             Group {
                 switch model.settingsTab {
                 case .repositories: RepositoriesSettingsView(model: model)
+                case .automations: AutomationsSettingsView(model: model)
                 case .workspace: WorkspaceSettingsView(model: model)
                 case .general: GeneralSettingsView(model: model)
                 case .account: AccountSettingsView(model: model)

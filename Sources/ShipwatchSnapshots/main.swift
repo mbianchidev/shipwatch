@@ -133,10 +133,11 @@ func makeModel(defaults: UserDefaults, signedIn: Bool) -> AppModel {
     let statuses = mockStatuses()
     var repos = RepoList(statuses.map { TrackedRepo(ref: $0.ref, hidden: hidden.contains($0.ref.fullName)) })
     repos.addGroup(named: "Tools", members: ["octocat/cli-tool", "octocat/dotfiles", "octocat/experiments"])
-    if let tools = repos.groups.first?.id { repos.setRerunsUnacquired(group: tools, true) }
-    repos.setRerunsUnacquired(["octocat/dotfiles"], false)
-    repos.setRerunsUnacquired(["octocat/api-server"], true)
-    repos.setMergesDependabot(["octocat/api-server", "octocat/website"], true)
+    if let tools = repos.groups.first?.id { repos.set(.reruns, group: tools, true) }
+    repos.set(.reruns, ["octocat/dotfiles"], false)
+    repos.set(.reruns, ["octocat/api-server"], true)
+    repos.set(.merges, ["octocat/api-server", "octocat/website"], true)
+    repos.set(.prunes, ["octocat/api-server", "octocat/website", "octocat/cli-tool"], true)
     prefs.repos = repos
     prefs.cliFallback = true
     prefs.showSecurityAlerts = true
@@ -444,6 +445,7 @@ MainActor.assumeIsolated {
         try render(settings(model, .account), dark: true, name: "settings-account", into: output)
         try render(settings(model, .general), dark: true, name: "settings-general", into: output)
         configureWorkspace(model)
+        try render(settings(model, .automations), dark: true, name: "settings-automations", into: output)
         try render(settings(model, .workspace), dark: true, name: "settings-workspace", into: output)
         let trackFound = TrackFoundRepositoriesSheet(model: model, clones: model.workspace.untracked) {}
         try render(sheet(model, over: .workspace, trackFound), dark: true, name: "settings-track-found", into: output)
