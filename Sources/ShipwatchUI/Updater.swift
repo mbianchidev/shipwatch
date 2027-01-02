@@ -110,6 +110,15 @@ final class Updater {
         check(automatic: false)
     }
 
+    /// Checks ahead of schedule when a refresh of the repository list shows a newer Shipwatch release.
+    func releaseSeen(tag: String) {
+        guard isSupported, prefs.checkForUpdates, !isBusy, UpdateSighting.needsCheck(
+            tag: tag, current: currentVersion, offered: availableRelease?.version, lastCheck: lastCheck, failures: failures
+        ) else { return }
+        updateLog.notice("The repository list shows Shipwatch \(tag, privacy: .public), checking for updates")
+        check(automatic: true)
+    }
+
     /// Installs the available release now. A failed version is paused only for automatic installs.
     func install() {
         guard let release = availableRelease else { return }

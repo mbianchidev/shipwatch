@@ -37,6 +37,7 @@ public final class Preferences {
 
     private enum Key {
         static let repos = "repos"
+        static let unreadableRepos = "unreadableRepos"
         static let refreshMinutes = "refreshMinutes"
         static let activityMode = "activityMode"
         static let includePrereleases = "includePrereleases"
@@ -192,7 +193,9 @@ public final class Preferences {
         do {
             return try JSONDecoder().decode(RepoList.self, from: data)
         } catch {
-            uiLog.error("Saved repository list is unreadable, starting empty: \(error.localizedDescription, privacy: .public)")
+            // The next change overwrites the list, so what was there is kept aside instead of lost.
+            defaults.set(data, forKey: Key.unreadableRepos)
+            uiLog.error("Saved repository list is unreadable, starting empty and keeping it as \(Key.unreadableRepos, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return RepoList()
         }
     }

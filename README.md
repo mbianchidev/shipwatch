@@ -110,6 +110,8 @@ Open Settings with **Manage Repositories…** at the bottom of the list (Cmd-com
 
 - **Repositories:** add, reorder, group, hide, show and remove repositories, and
   check which ones your sign-in can read.
+- **Automations:** pick, per repository or group, what Shipwatch does on its own:
+  rerun stuck jobs, merge Dependabot PRs, update and prune local clones.
 - **Workspace:** optionally keep the default branch of your local clones up to
   date, with folders to exclude from the scan.
 - **General:** refresh interval (2 minutes by default), what last activity means,
@@ -141,6 +143,8 @@ Every setting and its default is in [Usage](docs/usage.md). For problems, see
   GitHub-hosted runner acquired them.
 - Optional, per group or repository: merge Dependabot pull requests once all their
   checks are green, through the GitHub CLI with administrator bypass.
+- Optional, per group or repository: run `git fetch --prune` in your local clones,
+  so remote branches deleted on GitHub disappear there too.
 - Optional: pull requests waiting for your review, all of them or only those
   still needing an approval, with a chip to list those repositories.
 - Sort the list by your custom order, name or last activity, and narrow it to

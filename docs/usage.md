@@ -269,12 +269,8 @@ The repositories shown in the list, in order.
 - Click the person to count [only yours](#only-mine) for the repository.
   Right-click selected rows for **Show Only My Issues, PRs and Runs** to turn it
   on for all of them.
-- Click the circled arrow in the **Rerun** column of a repository or a group to
-  [rerun jobs without a runner](#rerun-jobs-without-a-runner). The right-click
-  menus have it too, for all selected repositories at once.
-- Click the seal in the **Merge** column of a repository or a group to
-  [merge green Dependabot pull requests](#merge-green-dependabot-pull-requests).
-  It is in the right-click menus too.
+- Right-click a repository, a group or several selected repositories for
+  **Automations**, the same choices as in the [Automations](#automations) tab.
 - Select rows and click **-** (or press Delete), or right-click a repository and
   choose **Remove from Shipwatch…**, to stop tracking it. A right-click on a
   selected row acts on every selected repository. Shipwatch asks first; the
@@ -284,6 +280,47 @@ The repositories shown in the list, in order.
 - The **Access** column shows whether the current sign-in can read each
   repository. **Grant…** opens the GitHub App installation page.
 
+#### Renamed and transferred repositories
+
+GitHub still answers for a repository's old name after it is renamed or moved to
+another owner. When it reports a new name, Shipwatch switches the entry to it on
+its own, keeping its place, group, hidden state and automations, and
+refreshes once more so the Dependabot count uses the new name. Local clones whose
+remote still uses the old name keep matching it.
+
+This only works while your sign-in can still read the repository. If it moved to
+an owner where the GitHub App isn't installed, the row says Shipwatch can't read
+it: click **Grant access…** and add it to the installation there.
+
+### Automations
+
+What Shipwatch does on its own after a refresh, with a checkbox per repository.
+
+<p align="center">
+  <img src="screenshots/settings-automations.png" alt="Automations settings: what Rerun stuck jobs, Merge Dependabot PRs, Keep main up to date and Forget deleted branches do and for how many repositories each is on, above a table of repositories and groups with a checkbox for each automation" width="560">
+</p>
+
+| Column | What it does | Acts on |
+| --- | --- | --- |
+| **Rerun** | [Reruns jobs without a runner](#rerun-jobs-without-a-runner) | GitHub |
+| **Merge** | [Merges green Dependabot pull requests](#merge-green-dependabot-pull-requests) | GitHub |
+| **Update** | [Keeps main up to date](#workspace) | local clones |
+| **Prune** | [Forgets deleted branches](#forget-deleted-branches) | local clones |
+
+- Tick a group to cover all its repositories, or **All repositories** at the top.
+  A dash means it is on for only some; clicking it asks whether to turn all on or
+  all off, because that replaces the choices made for each one.
+- For **Rerun**, **Merge** and **Prune**, repositories you don't set yourself
+  follow their group, also those you add to it later. One that only follows its
+  group stops when it leaves the group.
+- A box is greyed out while something is missing: hover it for what. **Update**
+  and **Prune** need a [workspace folder](#workspace) with a clone of the
+  repository, and **Update** its switch there.
+- An orange box means the last attempt failed; hover it for the reason. Shipwatch
+  tries again after 15 minutes, or right away when you turn it off and on.
+
+Settings from older versions are kept. They only moved here from Repositories.
+
 #### Rerun jobs without a runner
 
 Off by default. When GitHub has no machine for a job in time, the job is
@@ -291,10 +328,6 @@ cancelled after about 15 minutes with "The job was not acquired by Runner of typ
 hosted even after multiple attempts". Turn on **Rerun** for a repository or a
 group, and Shipwatch reruns such jobs.
 
-- Turning it on or off for a group applies to all its repositories. You can then
-  switch single ones; the others keep following the group, and so do
-  repositories you add to it later. One that only follows its group stops when it
-  leaves the group.
 - After each refresh, Shipwatch looks at the latest run of each workflow, branch
   and event among the repository's 50 most recent runs, on every branch. It only
   acts once the whole run has ended, within the last 24 hours, and only when that
@@ -312,9 +345,7 @@ group, and Shipwatch reruns such jobs.
   jobs and up to 10 for their messages.
 
 It needs write access to the repository and, with the GitHub App, the
-[rerun permissions](github-app-setup.md#job-rerun-permissions). An orange arrow
-means the last check failed; hover it for the reason. Shipwatch tries again after
-15 minutes, or right away when you turn it off and on.
+[rerun permissions](github-app-setup.md#job-rerun-permissions).
 
 #### Merge green Dependabot pull requests
 
@@ -345,32 +376,36 @@ Anything else is left open and looked at again after the next refresh.
 - Each merge is checked on its own, against the base branch its CI ran on. Two
   updates that are green apart can still break together.
 - Merges run your other workflows on the base branch, including releases.
-- Turning it on or off for a group works as for reruns: it applies to all its
-  repositories, you can then switch single ones, and repositories you add to the
-  group later follow it.
 - Repositories that count [only yours](#only-mine) only merge the ones assigned to you.
 - Up to 20 open Dependabot pull requests per repository are looked at per refresh.
-- The bottom of this tab shows how many pull requests Shipwatch has merged; hover
-  it for the date of the first one, or a repository's seal for its own count. It
+- The top of the tab shows how many pull requests Shipwatch has merged; hover
+  it for the date of the first one, or a repository's **Merge** box for its own count. It
   starts with the version that added it and leaves out merges made by you or other
   tools. Removed repositories stay in the total, and signing out keeps it.
 
 It needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`) to an
 account with admin access to the repository, whichever way Shipwatch itself is
-signed in. An orange seal means the last merge failed; hover it for the reason.
-Shipwatch tries again after 15 minutes, or right away when you turn it off and on.
+signed in.
 
-#### Renamed and transferred repositories
+#### Forget deleted branches
 
-GitHub still answers for a repository's old name after it is renamed or moved to
-another owner. When it reports a new name, Shipwatch switches the entry to it on
-its own, keeping its place, group, hidden state and clone sync setting, and
-refreshes once more so the Dependabot count uses the new name. Local clones whose
-remote still uses the old name keep matching it.
+Off by default. Git keeps a copy of every remote branch it has seen, such as
+`origin/feat/login`, even after the branch is deleted on GitHub. With **Prune** on,
+Shipwatch runs this in each clone of the repository, right away and then every
+hour:
 
-This only works while your sign-in can still read the repository. If it moved to
-an owner where the GitHub App isn't installed, the row says Shipwatch can't read
-it: click **Grant access…** and add it to the installation there.
+```bash
+git fetch --prune origin
+```
+
+- Only those remote copies go. Your local branches stay, also when their remote
+  branch is gone, and so do your tags and files.
+- It uses the remote that points at the repository, usually `origin`, and fetches
+  new branches and commits like `git fetch` does.
+- A clone that fetches straight into your own branches or tags, such as a mirror,
+  is refused: pruning there would delete them.
+- It works without **Keep main up to date**. **Sync Now** in Workspace also prunes.
+- Hover a repository's box for the last run and how many branches it forgot.
 
 ### Workspace
 
@@ -421,7 +456,8 @@ Errors such as an unreachable remote or a key that needs a passphrase show as
 failed; Shipwatch retries them after 15 minutes. See
 [Troubleshooting](troubleshooting.md#a-local-clone-was-skipped-or-failed).
 
-- Untick a repository's **Sync** checkbox to leave all its clones alone.
+- Untick a repository's **Sync** checkbox, or its **Update** box in
+  [Automations](#automations), to leave its clones out. **Prune** is separate.
 - A clone on another branch still gets its default branch updated without
   switching; the table shows "on *branch*".
 - **Sync Now** rescans and updates every clone right away, ignoring the

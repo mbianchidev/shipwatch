@@ -41,6 +41,21 @@ public struct CloneSyncResult: Equatable, Sendable {
     }
 }
 
+/// The last time Shipwatch pruned a clone.
+public struct ClonePruneResult: Equatable, Sendable {
+    public var outcome: ClonePruneOutcome
+    public var date: Date
+
+    public init(outcome: ClonePruneOutcome, date: Date) {
+        self.outcome = outcome
+        self.date = date
+    }
+
+    public var failure: String? {
+        if case .failed(let message) = outcome { message } else { nil }
+    }
+}
+
 public struct WorkspaceSyncSummary: Equatable, Sendable {
     public var date: Date
     public var updated = 0
@@ -74,12 +89,17 @@ public final class WorkspaceModel {
     /// Refreshes run every 20 s while a workflow is running; the folder walk doesn't need to.
     public static let rescanInterval: TimeInterval = 5 * 60
 
+    /// GitHub doesn't say when a branch is deleted, and every prune goes over the network.
+    public static let pruneInterval: TimeInterval = 60 * 60
+
     let prefs: Preferences
     public var scan = WorkspaceScan()
     public var scannedAt: Date?
     /// Keyed by clone path.
     public var results: [URL: CloneSyncResult] = [:]
     public var lastSync: WorkspaceSyncSummary?
+    /// Keyed by clone path.
+    public var pruneResults: [URL: ClonePruneResult] = [:]
     public var syncingPaths: Set<URL> = []
     public let gitAvailable: Bool
     /// Weekly lines of code of the tracked repositories with a clone here.
@@ -110,6 +130,9 @@ public final class WorkspaceModel {
     public func isOptedOut(_ ref: RepoRef) -> Bool {
         prefs.cloneSyncOptOut.contains(ref.key)
     }
+
+    /// `TrackedRepo.id`s with a clone in the workspace.
+    var clonedRepos: Set<String> { Set(scan.clones.map(\.ref.key)) }
 
     public func clones(of ref: RepoRef) -> [LocalClone] {
         scan.clones.filter { $0.ref.key == ref.key }
@@ -162,6 +185,7 @@ public final class WorkspaceModel {
         guard path != prefs.workspacePath else { return }
         prefs.workspacePath = path
         results = [:]
+        pruneResults = [:]
         lastSync = nil
         if path == nil {
             prefs.syncClones = false
@@ -190,6 +214,7 @@ public final class WorkspaceModel {
             scan = WorkspaceScan()
             scannedAt = nil
             results = [:]
+            pruneResults = [:]
             return
         }
         let scanner = WorkspaceScanner(root: root, excluded: prefs.excludedFolders.map { URL(fileURLWithPath: $0, isDirectory: true) })
@@ -206,6 +231,7 @@ public final class WorkspaceModel {
         }
         let paths = Set(found.clones.map(\.path))
         results = results.filter { paths.contains($0.key) }
+        pruneResults = pruneResults.filter { paths.contains($0.key) }
         scan = found
         scannedAt = Date()
     }
@@ -218,7 +244,10 @@ public final class WorkspaceModel {
         guard !gone.isEmpty else { return }
         scan.clones.removeAll { ids.contains($0.ref.key) }
         scan.untracked.append(contentsOf: gone)
-        for clone in gone { results[clone.path] = nil }
+        for clone in gone {
+            results[clone.path] = nil
+            pruneResults[clone.path] = nil
+        }
     }
 
     // MARK: Sync
@@ -235,6 +264,7 @@ public final class WorkspaceModel {
         if canSync {
             await sync(scan.clones, statuses: statuses, force: false)
         }
+        await prune(scan.clones, statuses: statuses, force: false)
         await lineCounts.countDue(scan.clones, branches: statuses.compactMapValues(\.defaultBranch), tracked: tracked)
     }
 
@@ -244,6 +274,7 @@ public final class WorkspaceModel {
         Task {
             await rescan()
             await sync(scan.clones, statuses: statuses, force: true)
+            await prune(scan.clones, statuses: statuses, force: true)
         }
     }
 
@@ -254,13 +285,17 @@ public final class WorkspaceModel {
         Task { await sync(clones, statuses: statuses, force: true) }
     }
 
-    /// Passes run one after another, so two never touch the same clone at once.
+    /// Passes, prunes too, run one after another, so two never touch the same clone at once.
     private func sync(_ clones: [LocalClone], statuses: [String: RepoStatus], force: Bool) async {
         guard let git else { return }
+        await afterEarlierPasses { await self.perform(clones, statuses: statuses, force: force, git: git) }
+    }
+
+    private func afterEarlierPasses(_ pass: @escaping @MainActor () async -> Void) async {
         let previous = syncTask
         let task = Task {
             await previous?.value
-            await perform(clones, statuses: statuses, force: force, git: git)
+            await pass()
         }
         syncTask = task
         await task.value
@@ -328,14 +363,75 @@ public final class WorkspaceModel {
         results[clone.path] = CloneSyncResult(outcome: outcome, branch: branch, remoteHead: head, date: now, lastFastForward: lastFastForward)
     }
 
+    // MARK: Prune
+
+    /// Checks right away, also where the last prune failed.
+    func pruneSettingChanged(_ ids: [TrackedRepo.ID], _ enabled: Bool, statuses: [String: RepoStatus]) {
+        let clones = scan.clones.filter { ids.contains($0.ref.key) }
+        for clone in clones { pruneResults[clone.path] = nil }
+        if enabled { Task { await prune(clones, statuses: statuses, force: true) } }
+    }
+
+    private func prune(_ clones: [LocalClone], statuses: [String: RepoStatus], force: Bool) async {
+        guard let git, clones.contains(where: { prefs.repos.isOn(.prunes, $0.ref.key) }) else { return }
+        await afterEarlierPasses { await self.performPrune(clones, statuses: statuses, force: force, git: git) }
+    }
+
+    private func performPrune(_ clones: [LocalClone], statuses: [String: RepoStatus], force: Bool, git: any GitRunning) async {
+        let syncer = CloneSyncer(git: git)
+        for clone in clones {
+            // Read again for each clone: it may have been turned off while an earlier one was pruned.
+            guard prefs.repos.isOn(.prunes, clone.ref.key), let status = statuses[clone.ref.key], status.problem == nil,
+                  force || Self.isPruneDue(pruneResults[clone.path])
+            else { continue }
+            let outcome = await Task.detached(priority: .utility) { syncer.prune(clone) }.value
+            guard prefs.repos.isOn(.prunes, clone.ref.key) else { continue }
+            pruneResults[clone.path] = ClonePruneResult(outcome: outcome, date: Date())
+            let path = clone.path.path
+            switch outcome {
+            case .pruned(let branches) where !branches.isEmpty:
+                workspaceLog.notice("Forgot \(branches.count) branches gone from GitHub in \(path, privacy: .public): \(branches.joined(separator: ", "), privacy: .private)")
+            case .pruned: break
+            case .failed(let message):
+                workspaceLog.error("Could not prune \(path, privacy: .public): \(message, privacy: .public)")
+            }
+        }
+    }
+
+    static func isPruneDue(_ previous: ClonePruneResult?, now: Date = Date()) -> Bool {
+        guard let previous else { return true }
+        return now.timeIntervalSince(previous.date) >= (previous.failure == nil ? pruneInterval : failureRetryInterval)
+    }
+
+    func pruneProblem(of ref: RepoRef) -> String? {
+        clones(of: ref).lazy.compactMap { self.pruneResults[$0.path]?.failure }.first
+    }
+
+    /// "Last run 15:40, 2 deleted branches forgotten", over every clone of the repository.
+    func pruneActivity(of ref: RepoRef) -> String? {
+        let results = clones(of: ref).compactMap { pruneResults[$0.path] }.filter { $0.failure == nil }
+        guard let last = results.map(\.date).max() else { return nil }
+        let count = results.reduce(0) { total, result in
+            if case .pruned(let branches) = result.outcome { total + branches.count } else { total }
+        }
+        let found = count == 0 ? "nothing to forget" : "\(count.counted("deleted branch", "deleted branches")) forgotten"
+        return "Last run \(last.formatted(date: .omitted, time: .shortened)), \(found)"
+    }
+
     // MARK: Opt-out
 
-    public func setOptedOut(_ ref: RepoRef, _ optedOut: Bool, statuses: [String: RepoStatus]) {
+    func setOptedOut(_ ids: [TrackedRepo.ID], _ optedOut: Bool, statuses: [String: RepoStatus]) {
         if optedOut {
-            prefs.cloneSyncOptOut.insert(ref.key)
+            prefs.cloneSyncOptOut.formUnion(ids)
         } else {
-            prefs.cloneSyncOptOut.remove(ref.key)
-            sync(ref, statuses: statuses)
+            prefs.cloneSyncOptOut.subtract(ids)
+            guard canSync else { return }
+            let clones = scan.clones.filter { ids.contains($0.ref.key) }
+            Task { await sync(clones, statuses: statuses, force: true) }
         }
+    }
+
+    public func setOptedOut(_ ref: RepoRef, _ optedOut: Bool, statuses: [String: RepoStatus]) {
+        setOptedOut([ref.key], optedOut, statuses: statuses)
     }
 }
