@@ -6,20 +6,24 @@ is a single universal app.
 ## Homebrew
 
 With [Homebrew](https://brew.sh), use the
-[`mbianchidev/tap`](https://github.com/mbianchidev/homebrew-tap) cask:
+[`synctune-io/tap`](https://github.com/synctune-io/homebrew-tap) cask:
 
 ```bash
-brew install --cask mbianchidev/tap/shipwatch
+brew install --cask synctune-io/tap/shipwatch
 ```
 
 It installs the same checksummed universal app as `/Applications/Shipwatch.app`
 without opening it; continue with [First launch](#first-launch). The tap picks
 up new releases automatically. Upgrade with
-`brew upgrade --cask --greedy mbianchidev/tap/shipwatch` and leave
+`brew upgrade --cask --greedy synctune-io/tap/shipwatch` and leave
 **Install automatically** off in Settings > General, so Homebrew's record stays
 in step with the installed version. Remove it with
-`brew uninstall --cask mbianchidev/tap/shipwatch` after steps 1 and 2 of
+`brew uninstall --cask synctune-io/tap/shipwatch` after steps 1 and 2 of
 [Uninstall](#uninstall).
+
+Installed it from `mbianchidev/tap`? That tap is closing.
+[Move to the new one](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew stops updating the app.
 
 ## Download
 
