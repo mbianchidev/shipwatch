@@ -154,13 +154,30 @@ struct RepositoriesSettingsView: View {
             .help(selectedRepoIDs.isEmpty ? "Create a group and pick its repositories" : "Create a group with the selected repositories")
             Divider().frame(height: 24)
             Spacer()
-            Text(repos.summary)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .padding(.trailing, 12)
+            HStack(spacing: 0) {
+                mergeCount
+                Text(repos.summary)
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(.secondary)
+            .padding(.trailing, 12)
         }
         .buttonStyle(.plain)
         .font(.system(size: 13, weight: .medium))
+    }
+
+    /// How many Dependabot pull requests Shipwatch merged, once there are any.
+    @ViewBuilder
+    private var mergeCount: some View {
+        if let problem = model.mergeLogProblem {
+            Text("Merge count unavailable · ")
+                .foregroundStyle(.orange)
+                .help("Dependabot merges could not be counted: \(problem)")
+                .accessibilityHint(problem)
+        } else if let first = model.mergeLog.firstMergedAt {
+            Text("\(model.mergeLog.count.counted("Dependabot PR")) merged · ")
+                .help("Merged by Shipwatch since \(first.formatted(date: .abbreviated, time: .omitted)). Hover a repository's seal for its own count.")
+        }
     }
 
     private var selectedRepoIDs: [TrackedRepo.ID] {
@@ -413,7 +430,8 @@ struct RepoSettingsRow: View {
             ) { model.setRerunsUnacquired([repo.id], !reruns) }
             MergeButton(
                 isOn: merges, name: repo.ref.fullName, scope: "in this repository",
-                problem: merges ? model.mergeProblems[repo.id]?.message : nil
+                problem: merges ? model.mergeProblems[repo.id]?.message : nil,
+                merged: model.mergeLog.count(in: repo)
             ) { model.toggleMergesDependabot(.repos([repo.id])) }
             groupMenu
                 .frame(width: Self.groupWidth, alignment: .leading)
@@ -621,6 +639,7 @@ private struct MergeButton: View {
     let name: String
     let scope: String
     var problem: String?
+    var merged = 0
     let toggle: () -> Void
 
     static func menuTitle(isOn: Bool) -> String {
@@ -634,10 +653,18 @@ private struct MergeButton: View {
         )
         .help(help)
         .accessibilityLabel("Merge green Dependabot pull requests for \(name)")
-        .accessibilityValue(problem.map { "On, last merge failed: \($0)" } ?? (isOn ? "On" : "Off"))
+        .accessibilityValue((problem.map { "On, last merge failed: \($0)" } ?? (isOn ? "On" : "Off")) + (mergedText.map { ", \($0)" } ?? ""))
+    }
+
+    private var mergedText: String? {
+        merged > 0 ? "\(merged.counted("pull request")) merged by Shipwatch" : nil
     }
 
     private var help: String {
+        [action, mergedText].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private var action: String {
         if let problem {
             return "The last merge failed: \(problem)\nMerging needs the GitHub CLI signed in as an administrator. Click to turn it off."
         }

@@ -113,6 +113,10 @@ public final class AppModel {
     public private(set) var rerunProblems: [TrackedRepo.ID: CheckProblem] = [:]
     /// Why Dependabot pull requests of a repository could not be merged. Tried again like reruns.
     public private(set) var mergeProblems: [TrackedRepo.ID: CheckProblem] = [:]
+    /// Every Dependabot pull request Shipwatch merged, kept across launches and sign-outs.
+    public var mergeLog = DependabotMergeLog()
+    /// Why merges can't be counted: the saved log could not be read or written.
+    public private(set) var mergeLogProblem: String?
 
     // Account
     public var authMethod: AuthMethod?
@@ -149,6 +153,7 @@ public final class AppModel {
     @ObservationIgnored private let vault: TokenVault
     @ObservationIgnored private let client: GitHubClient
     @ObservationIgnored private let statusCache: StatusCache?
+    @ObservationIgnored private let mergeStore: DependabotMergeStore?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var isRerunning = false
@@ -170,6 +175,7 @@ public final class AppModel {
         transport: any HTTPTransport = URLSessionTransport(),
         git: (any GitRunning)? = ProcessGit.locate(),
         statusCache: StatusCache? = .standard,
+        mergeStore: DependabotMergeStore? = .standard,
         lineCountCache: LineCountCache? = .standard,
         notifier: ReleaseNotifier = ReleaseNotifier()
     ) {
@@ -185,9 +191,11 @@ public final class AppModel {
         self.vault = vault
         client = GitHubClient(transport: transport) { try await vault.accessToken() }
         self.statusCache = statusCache
+        self.mergeStore = mergeStore
         notifier.open = { [weak self] url in
             if let url { self?.open(url) } else { self?.actions.showPopover() }
         }
+        updateMergeLog { try $0.load() }
     }
 
     // MARK: Derived state
@@ -579,6 +587,8 @@ public final class AppModel {
                     switch try await cli.mergeDependabotPull(pull, in: status.ref) {
                     case .merged:
                         merged += 1
+                        let entry = DependabotMergeLog.Entry(repo: status.ref, number: pull.number, mergedAt: Date())
+                        updateMergeLog { try $0.record(entry) }
                         uiLog.notice("Merged Dependabot pull request \(pull.number) of \(status.ref.fullName, privacy: .private)")
                     case .held(let reason):
                         uiLog.info("Dependabot pull request \(pull.number) of \(status.ref.fullName, privacy: .private) not merged: \(reason.description, privacy: .public)")
@@ -591,6 +601,17 @@ public final class AppModel {
             if mergeProblems[repo.id] != problem, mergesDependabot(repo.id) { mergeProblems[repo.id] = problem }
         }
         if merged > 0 { requestRefresh(force: true) }
+    }
+
+    private func updateMergeLog(_ read: (DependabotMergeStore) throws -> DependabotMergeLog) {
+        guard let mergeStore else { return }
+        do {
+            mergeLog = try read(mergeStore)
+            mergeLogProblem = nil
+        } catch {
+            uiLog.error("Dependabot merges could not be counted: \(error.localizedDescription, privacy: .public)")
+            mergeLogProblem = error.localizedDescription
+        }
     }
 
     // MARK: GitHub incidents
@@ -1172,5 +1193,12 @@ extension StatusCache {
     /// `StatusCache.json` next to the update state in `~/Library/Application Support/Shipwatch`.
     public static var standard: StatusCache {
         StatusCache(url: ShipwatchBundle.supportDirectory.appendingPathComponent("StatusCache.json"))
+    }
+}
+
+extension DependabotMergeStore {
+    /// `DependabotMerges.json` next to the status cache.
+    public static var standard: DependabotMergeStore {
+        DependabotMergeStore(url: ShipwatchBundle.supportDirectory.appendingPathComponent("DependabotMerges.json"))
     }
 }
