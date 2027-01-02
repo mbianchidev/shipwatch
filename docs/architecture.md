@@ -310,6 +310,11 @@ bundles, launches the new version and waits for it to confirm startup; if it
 does not, the helper restores the previous app. Only packaged builds update
 themselves. See [Updates](updates.md) and [Releases](releases.md).
 
+When Shipwatch tracks its own repository, `AppModel` passes the release each
+refresh finds to `Updater.releaseSeen`, and `UpdateSighting` decides whether to
+check ahead of schedule. The list only triggers the check; the release to install
+always comes from the update feed.
+
 ## Auth
 
 `TokenVault` hands out a valid token: the GitHub App user token from the

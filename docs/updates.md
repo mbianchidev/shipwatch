@@ -20,6 +20,11 @@ day; 6 hours by default). Failed checks retry from 5 minutes, backing off up to
 that interval. To check right away, use **Check for Updates…** in the
 right-click menu or **Check Now** in Settings > General.
 
+If `mbianchidev/shipwatch` is in your repository list, Shipwatch doesn't wait for
+the interval: when a refresh shows a newer release of itself, it checks right
+away, at most every 5 minutes. This counts as a scheduled check, so **Check
+automatically** and **Install automatically** apply to it.
+
 When a newer release exists:
 
 - The list shows "Shipwatch X.Y.Z is available · **Install**" above

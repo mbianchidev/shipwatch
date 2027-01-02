@@ -440,7 +440,13 @@ public final class AppModel {
             let fresh = statuses
             Task { await workspace.afterRefresh(statuses: fresh) }
             Task { await rerunUnacquiredJobs() }
-            Task { await mergeDependabotPulls() }
+            Task {
+                await mergeDependabotPulls()
+                // Last, because installing an update quits the app and could cut a merge off before it's counted.
+                if let release = fresh[UpdateFeed.repositoryKey]?.latestRelease, !release.isPrerelease {
+                    updater.releaseSeen(tag: release.tagName)
+                }
+            }
             if let limit = batch.rateLimit, limit.remaining < 50 {
                 uiLog.notice("GitHub rate limit low: \(limit.remaining) left")
             }

@@ -51,6 +51,8 @@ package enum UpdateFeedError: Error, Equatable, LocalizedError {
 
 /// Reads GitHub's latest-release document and decides whether it is an installable update.
 package enum UpdateFeed {
+    /// Lowercased `owner/name`, as the repository list keys it.
+    package static let repositoryKey = "mbianchidev/shipwatch"
     package static let latestReleaseURL = URL(string: "https://api.github.com/repos/mbianchidev/shipwatch/releases/latest")!
     /// Redirects to the latest release's tag page. Not covered by the REST API's rate limit.
     package static let latestReleasePageURL = URL(string: "\(releasesPrefix)latest")!
